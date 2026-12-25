@@ -1,0 +1,524 @@
+//! The way through one block: from its first command to where the code forks,
+//! jumps or is not understood.
+
+use alloc::{collections::BTreeSet, vec, vec::Vec};
+
+use ltvm::{Block, BlockId, Exit, Immediate, Inst, Reason, Target, Value};
+use ltvm_asm::{BodyId, Command, Effect, End, Int, Op, Operand, When, arithmetic, cell, tuple};
+
+use crate::{
+    contract::{Contract, Halt},
+    conts::{C0, ContId, Kind, Turn},
+    draft::{Below, Draft, Reach, State},
+    stack::{Slot, Stack},
+};
+
+/// How far from the command the numbers for it are looked for. It needs three
+/// at most.
+const CONSTANTS_NEAR: usize = 4;
+
+pub(crate) struct Path<'p, 'a> {
+    pub(crate) contract: &'p mut Contract<'a>,
+    pub(crate) draft: &'p mut Draft,
+    pub(crate) state: State,
+    insts: Vec<Inst>,
+    /// The stack before what is being lifted now.
+    before: Stack,
+    /// How many instructions there were then.
+    insts_before: usize,
+    /// The registers with code that a function called here may change before it
+    /// fails.
+    pub(crate) lost: BTreeSet<usize>,
+    /// The code after the command that is being lifted.
+    pub(crate) next: ContId,
+    /// The instructions whose numbers have told the command what to do.
+    constants: Vec<usize>,
+}
+
+impl<'p, 'a> Path<'p, 'a> {
+    pub(crate) fn new(contract: &'p mut Contract<'a>, draft: &'p mut Draft, state: State) -> Self {
+        Self {
+            next: state.at,
+            before: state.stack.clone(),
+            insts_before: 0,
+            lost: BTreeSet::new(),
+            contract,
+            draft,
+            state,
+            insts: Vec::new(),
+            constants: Vec::new(),
+        }
+    }
+
+    pub(crate) fn block(mut self) -> Result<Block, Halt> {
+        let params = self.state.values().iter().map(|value| **value).collect();
+        let start = self.state.clone();
+        self.note_changes();
+        let exit = match self.follow() {
+            Ok(exit) => exit,
+            Err(Halt::Stop(reason)) => self.unknown(reason)?,
+            Err(halt) => return Err(halt),
+        };
+        let handler = self.handler(start);
+        Ok(Block {
+            params,
+            body: self.insts,
+            exit,
+            handler,
+        })
+    }
+
+    /// Where an error goes: to `c2`, with the stack emptied and the other
+    /// registers as they were at the start of the block.
+    fn handler(&mut self, mut state: State) -> Option<Target> {
+        let [_, _, c2, _] = state.registers.0;
+        if self.contract.conts.cont(c2).kind == Kind::Fail {
+            return None;
+        }
+        for register in &self.lost {
+            if let Some(code) = state.registers.0.get_mut(*register) {
+                *code = self.contract.conts.plain(Kind::Unknown);
+            }
+        }
+        let thrown = [self.draft.new_value(), self.draft.new_value()];
+        state.below = Below::Nothing;
+        state.stack = Stack::new(thrown.map(Slot::Value).to_vec());
+        let mut target = self.target(state, c2);
+        target.args.truncate(target.args.len() - thrown.len());
+        Some(target)
+    }
+
+    /// Notes which registers with code are not as the function found them.
+    fn note_changes(&mut self) {
+        let Some(start) = self.draft.state(BlockId(0)) else {
+            return;
+        };
+        let pairs = start.registers.0.into_iter().zip(self.state.registers.0);
+        let changed = pairs
+            .enumerate()
+            .skip(1)
+            .filter(|(_, (old, new))| old != new);
+        let changed: Vec<usize> = changed.map(|(register, _)| register).collect();
+        self.draft.changed.extend(changed);
+    }
+
+    fn follow(&mut self) -> Result<Exit, Halt> {
+        self.contract.spend(self.state.size())?;
+        match self.contract.conts.cont(self.state.at).kind {
+            Kind::Code { body, at } => self.commands(body, at),
+            Kind::Return => self.leave(),
+            Kind::ReturnAlt if self.state.below == Below::Caller => {
+                Ok(Exit::ReturnAlt(self.all_values()?))
+            }
+            Kind::ReturnAlt | Kind::Fail | Kind::Unknown => Err(Halt::Stop(Reason::UnknownJump)),
+            Kind::Given {
+                code,
+                start,
+                slots,
+                registers,
+            } => self.begin_given(code, start, slots, registers),
+            Kind::Rest { .. } => self.return_to_rest(),
+            Kind::Repeat {
+                body,
+                after,
+                counter,
+            } => self.turn_repeat(body, after, counter),
+            Kind::Until { body, after } => self.until(body, after),
+            Kind::While {
+                condition,
+                body,
+                after,
+                turn,
+            } => self.turn_while(condition, body, after, turn),
+            Kind::Again { body } => {
+                self.returns_to(body, self.state.at);
+                Ok(self.jump(body))
+            }
+        }
+    }
+
+    fn leave(&mut self) -> Result<Exit, Halt> {
+        let start = self.draft.state(BlockId(0));
+        self.draft.leaks |= start.is_some_and(|start| {
+            let [_, start @ ..] = start.registers.0;
+            let [_, now @ ..] = self.state.registers.0;
+            start != now
+        });
+        let values = self.all_values()?;
+        Ok(match self.state.below {
+            Below::Caller => Exit::Return(values),
+            Below::Nothing => Exit::ReturnOnly(values),
+        })
+    }
+
+    fn until(&mut self, body: ContId, after: ContId) -> Result<Exit, Halt> {
+        let is_over = self.state.stack.pop();
+        self.check_depth()?;
+        let left = self.state.clone();
+        self.returns_to(body, self.state.at);
+        self.fork(is_over, (left, after), (self.state.clone(), body))
+    }
+
+    fn turn_while(
+        &mut self,
+        condition: ContId,
+        body: ContId,
+        after: ContId,
+        turn: Turn,
+    ) -> Result<Exit, Halt> {
+        if turn == Turn::Body {
+            return Ok(self.start_while(condition, body, after));
+        }
+        let goes_on = self.state.stack.pop();
+        self.check_depth()?;
+        let left = self.state.clone();
+        let turned = self.contract.conts.plain(Kind::While {
+            condition,
+            body,
+            after,
+            turn: Turn::Body,
+        });
+        self.returns_to(body, turned);
+        self.fork(goes_on, (self.state.clone(), body), (left, after))
+    }
+
+    /// Follows a body and those that go on after it. That a body has ended is
+    /// not seen in the block: the cell was full, and nothing else.
+    fn commands(&mut self, first: BodyId, from: usize) -> Result<Exit, Halt> {
+        let (mut id, mut from) = (first, from);
+        loop {
+            self.contract.spend(1)?;
+            let body = self.contract.code.bodies.get(id.0);
+            let body = body.expect("a body id is in its code");
+            if let Some(exit) = self.body(id, &body.commands, from)? {
+                return Ok(exit);
+            }
+            self.remember();
+            match body.end {
+                End::Finished => return Ok(self.jump_back(C0)),
+                End::Next(next) => (id, from) = (next, 0),
+                End::Unknown => return Err(Halt::Stop(Reason::UnknownInstruction)),
+            }
+        }
+    }
+
+    /// Gives an exit if the block ends inside the body.
+    fn body(
+        &mut self,
+        id: BodyId,
+        commands: &[Command],
+        from: usize,
+    ) -> Result<Option<Exit>, Halt> {
+        for (place, command) in commands.iter().enumerate().skip(from) {
+            let at = place + 1;
+            self.next = self.contract.conts.plain(Kind::Code { body: id, at });
+            self.remember();
+            let registers = self.state.registers;
+            self.contract.spend(self.state.size())?;
+            let done = self.command(command);
+            self.check_depth()?;
+            let exit = done?;
+            self.forget_constants();
+            if exit.is_some() {
+                return Ok(exit);
+            }
+            if self.state.registers == registers {
+                continue;
+            }
+            self.note_changes();
+            // The handler of a block does not change on the way through it.
+            if self.has_handler(registers.0) {
+                return Ok(Some(self.jump(self.next)));
+            }
+        }
+        Ok(None)
+    }
+
+    /// If what comes next is not understood, the block ends as it is now.
+    fn remember(&mut self) {
+        self.before = self.state.stack.clone();
+        self.insts_before = self.insts.len();
+        self.constants.clear();
+    }
+
+    fn has_handler(&self, before: [ContId; 4]) -> bool {
+        let [_, _, c2, _] = self.state.registers.0;
+        let [_, _, old, _] = before;
+        [c2, old]
+            .iter()
+            .any(|id| self.contract.conts.cont(*id).kind != Kind::Fail)
+    }
+
+    /// Gives an exit if the block ends here.
+    fn command(&mut self, command: &Command) -> Result<Option<Exit>, Halt> {
+        let operands = &command.operands;
+        match command.op.effect() {
+            Effect::Moves(moves) => self.state.stack.shuffle(moves, operands),
+            Effect::Fixed { takes, gives } => {
+                self.inst(command, usize::from(takes), usize::from(gives))?;
+            }
+            Effect::Counted { takes, gives } => {
+                let (takes, gives) = (takes.count_in(operands), gives.count_in(operands));
+                self.inst(command, takes, gives)?;
+            }
+            Effect::Either { takes, yes, no } => {
+                let inst = self.take(command, usize::from(takes))?;
+                return Ok(Some(Exit::Either {
+                    inst,
+                    yes: self.outcome(yes, -1),
+                    no: self.outcome(no, 0),
+                }));
+            }
+            Effect::Nulls { count, when, under } => return self.nulls(count, when, under),
+            Effect::Control(control) => return self.steer(control, command),
+            Effect::Undescribed => {
+                return Err(Halt::Stop(Reason::UndescribedInstruction(command.op)));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Writes an instruction down.
+    pub(crate) fn inst(
+        &mut self,
+        command: &Command,
+        takes: usize,
+        gives: usize,
+    ) -> Result<(), Halt> {
+        let inst = self.take(command, takes)?;
+        self.give(inst, gives);
+        Ok(())
+    }
+
+    pub(crate) fn give(&mut self, mut inst: Inst, gives: usize) {
+        inst.results = (0..gives).map(|_| self.draft.new_value()).collect();
+        for value in &inst.results {
+            self.state.stack.push(Slot::Value(*value));
+        }
+        self.insts.push(inst);
+    }
+
+    /// An instruction that has its arguments but gives nothing yet.
+    pub(crate) fn take(&mut self, command: &Command, takes: usize) -> Result<Inst, Halt> {
+        let Command { op, operands } = command;
+        let immediates = operands
+            .iter()
+            .map(|operand| self.immediate(operand))
+            .collect::<Option<_>>()
+            .ok_or(Halt::Stop(Reason::UndescribedInstruction(*op)))?;
+        Ok(Inst {
+            op: *op,
+            args: self.args(takes)?,
+            results: vec![],
+            immediates,
+        })
+    }
+
+    /// Takes so many values from the stack.
+    pub(crate) fn args(&mut self, takes: usize) -> Result<Vec<Value>, Halt> {
+        let args = self.state.stack.take(takes);
+        self.check_depth()?;
+        args.into_iter().map(|slot| self.value(slot)).collect()
+    }
+
+    /// The number on the stack, if it is known here, and the instruction that
+    /// has pushed it. A compiler pushes it right before the command that needs
+    /// it.
+    pub(crate) fn constant(&self, slot: Slot) -> Option<(i64, Option<usize>)> {
+        let value = match slot {
+            Slot::Number(number) => return Some((number, None)),
+            Slot::Value(value) => value,
+            Slot::Null | Slot::Code(_) | Slot::Methods => return None,
+        };
+        let pushes = [
+            arithmetic::PUSHINT_4,
+            arithmetic::PUSHINT_8,
+            arithmetic::PUSHINT_16,
+            arithmetic::PUSHINT_LONG,
+        ];
+        let mut last = self.insts.iter().enumerate().rev().take(CONSTANTS_NEAR);
+        let (place, inst) = last.find(|(_, inst)| inst.results == [value])?;
+        match inst.immediates.as_slice() {
+            [Immediate::Number(number)] if pushes.contains(&inst.op) => {
+                Some((number.to_i64()?, Some(place)))
+            }
+            _ => None,
+        }
+    }
+
+    /// Takes such a number from the stack.
+    pub(crate) fn pop_constant(&mut self) -> Option<i64> {
+        let top = *self.state.stack.slots().last()?;
+        let (number, place) = self.constant(top)?;
+        self.state.stack.pop();
+        self.constants.extend(place);
+        Some(number)
+    }
+
+    /// Removes the numbers that the command has taken, if nothing else has read
+    /// them.
+    fn forget_constants(&mut self) {
+        let mut places = core::mem::take(&mut self.constants);
+        places.sort_unstable();
+        for place in places.into_iter().rev() {
+            let mut held: Vec<Value> = self
+                .state
+                .values()
+                .into_iter()
+                .map(|value| *value)
+                .collect();
+            let mut later = self.insts.iter().skip(place);
+            let results = later.next().map_or(&[][..], |inst| &inst.results);
+            held.extend(later.flat_map(|inst| &inst.args));
+            if !results.iter().any(|result| held.contains(result)) {
+                self.insts.remove(place);
+            }
+        }
+    }
+
+    fn immediate(&mut self, operand: &Operand) -> Option<Immediate> {
+        match operand {
+            Operand::Number(number) => Some(Immediate::Number(*number)),
+            Operand::Register(register) => Some(Immediate::Register(*register)),
+            Operand::Slice(data) => {
+                let bits = data.bits.clone();
+                let data = self.contract.cells.data(bits, &data.refs);
+                Some(Immediate::Slice(data))
+            }
+            Operand::Cell(source) => Some(Immediate::Cell(self.contract.cells.add(*source))),
+            Operand::Stack(_) | Operand::Methods | Operand::Code(_) => None,
+        }
+    }
+
+    /// Gives a name to what lies on the stack. What is known without one is
+    /// first pushed by an instruction.
+    pub(crate) fn value(&mut self, slot: Slot) -> Result<Value, Halt> {
+        let (op, immediates) = match slot {
+            Slot::Value(value) => return Ok(value),
+            Slot::Number(number) => {
+                let is_short = (-5..=10).contains(&number);
+                let op = if is_short {
+                    arithmetic::PUSHINT_4
+                } else {
+                    arithmetic::PUSHINT_LONG
+                };
+                (op, vec![Immediate::Number(Int::from(number))])
+            }
+            Slot::Null => (tuple::PUSHNULL, vec![]),
+            Slot::Code(id) => {
+                let cont = self.contract.conts.cont(id);
+                let Kind::Code { body, at: 0 } = cont.kind else {
+                    return Err(Halt::Stop(Reason::UnknownJump));
+                };
+                if cont.saved != [None; 4] {
+                    return Err(Halt::Stop(Reason::UnknownJump));
+                }
+                let function = self.contract.function_of(body);
+                (cell::PUSHCONT, vec![Immediate::Function(function)])
+            }
+            Slot::Methods => return Err(Halt::Stop(Reason::UnknownJump)),
+        };
+        Ok(self.push(op, immediates))
+    }
+
+    pub(crate) fn push(&mut self, op: Op, immediates: Vec<Immediate>) -> Value {
+        let value = self.draft.new_value();
+        self.insts.push(Inst {
+            op,
+            args: vec![],
+            results: vec![value],
+            immediates,
+        });
+        value
+    }
+
+    /// Everything on the stack, by name.
+    pub(crate) fn all_values(&mut self) -> Result<Vec<Value>, Halt> {
+        let slots = self.state.stack.slots().to_vec();
+        slots.into_iter().map(|slot| self.value(slot)).collect()
+    }
+
+    /// The end of a block that is not understood. Code whose way back is
+    /// known only here has no name and is left out.
+    fn unknown(&mut self, reason: Reason) -> Result<Exit, Halt> {
+        // What the last command has pushed for itself is not needed.
+        self.insts.truncate(self.insts_before);
+        let mut values = Vec::new();
+        for slot in self.before.slots().to_vec() {
+            match self.value(slot) {
+                Ok(value) => values.push(value),
+                Err(Halt::Stop(_)) => {}
+                Err(halt) => return Err(halt),
+            }
+        }
+        Ok(Exit::Unknown { reason, values })
+    }
+
+    pub(crate) fn check_depth(&self) -> Result<(), Halt> {
+        match self.state.stack.lacked() {
+            0 => Ok(()),
+            _ if self.state.below == Below::Nothing => Err(Halt::Stop(Reason::EmptyStack)),
+            _ if self.draft.reach == Reach::Deepest => Err(Halt::Stop(Reason::TooLarge)),
+            lacked => Err(Halt::Lack(lacked)),
+        }
+    }
+
+    /// The block after an instruction that has left so many values and a flag.
+    fn outcome(&mut self, gives: u8, flag: i64) -> Target {
+        let mut state = self.state.clone();
+        for _ in 0..gives {
+            state.stack.push(Slot::Value(self.draft.new_value()));
+        }
+        state.stack.push(Slot::Number(flag));
+        let mut target = self.target(state, self.next);
+        target.args.truncate(target.args.len() - usize::from(gives));
+        target
+    }
+
+    fn nulls(&mut self, count: u8, when: When, under: u8) -> Result<Option<Exit>, Halt> {
+        let number = self.state.stack.pop();
+        self.state.stack.top(usize::from(under));
+        self.check_depth()?;
+        self.state.stack.push(number);
+        let mut filled = self.state.clone();
+        let under = usize::from(under) + 1;
+        filled.stack.insert(Slot::Null, usize::from(count), under);
+        let kept = self.state.clone();
+        let (yes, no) = match when {
+            When::Always | When::NotZero => (filled, kept),
+            When::Zero => (kept, filled),
+        };
+        self.fork(number, (yes, self.next), (no, self.next))
+            .map(Some)
+    }
+
+    /// Goes one of two ways by a number.
+    pub(crate) fn fork(
+        &mut self,
+        number: Slot,
+        yes: (State, ContId),
+        no: (State, ContId),
+    ) -> Result<Exit, Halt> {
+        match number {
+            Slot::Number(number) => {
+                let (state, code) = if number == 0 { no } else { yes };
+                Ok(Exit::Jump(self.target(state, code)))
+            }
+            Slot::Value(condition) => Ok(Exit::Branch {
+                condition,
+                yes: self.target(yes.0, yes.1),
+                no: self.target(no.0, no.1),
+            }),
+            Slot::Null | Slot::Code(_) | Slot::Methods => Err(Halt::Stop(Reason::UnknownJump)),
+        }
+    }
+
+    pub(crate) fn target(&mut self, mut state: State, code: ContId) -> Target {
+        state.enter(&mut self.contract.conts, code);
+        self.draft.target(state)
+    }
+
+    pub(crate) fn jump(&mut self, code: ContId) -> Exit {
+        Exit::Jump(self.target(self.state.clone(), code))
+    }
+}

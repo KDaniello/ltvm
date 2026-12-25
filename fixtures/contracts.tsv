@@ -1,0 +1,12 @@
+file	cells	bits	refs	code_hash	language	license	source
+acton-counter	4	789	3	596d25b32aacfd3765837e3175e6c37816ed885201a1b39ff676571c6ef49f58	Tolk	MIT	https://github.com/ton-blockchain/acton-contracts/blob/d721c3179696b453a9490fcfd2f30770f8c234b4/counter/contracts/Counter.tolk
+acton-jetton-wallet	10	5325	9	fdd0e33b685ba04a6a5b6beb6b103b76312b5649ac0c55a1ebe680e08d83efee	Tolk	MIT	https://github.com/ton-blockchain/acton-contracts/blob/d721c3179696b453a9490fcfd2f30770f8c234b4/jetton-v2.1/contracts/JettonWallet.tolk
+acton-multisig-order	11	5933	12	7cd2b5c83db8dee024915d6f16d6752ad1fc7210a567a6510922e22cae44cd59	Tolk	MIT	https://github.com/ton-blockchain/acton-contracts/blob/d721c3179696b453a9490fcfd2f30770f8c234b4/multisig-v2.1/contracts/Order.tolk
+acton-notcoin-wallet	12	5306	11	0febc2438b64d7983e2cf3580552c029d6fa0986232ab9104d225f052eae1ec7	Tolk	MIT	https://github.com/ton-blockchain/acton-contracts/blob/d721c3179696b453a9490fcfd2f30770f8c234b4/jetton-v1.3/contracts/NotcoinWallet.tolk
+acton-root-dns	6	1989	5	9e93dd938efa850ec2f65c2cdcae04083830d88b34ae106bd0e04a4c7162e939	Tolk	MIT	https://github.com/ton-blockchain/acton-contracts/blob/d721c3179696b453a9490fcfd2f30770f8c234b4/dns/contracts/RootDns.tolk
+counter-func	4	381	3	8e0246a0ca044de532b14c2cc5669c15a4e220eee306bbcd2e2e71a736e242c5	FunC	own	own
+counter-tact	3	1002	2	4c3902dc96afd22164458ca9e9ba96c261e1e182e1859d2523ef697054595825	Tact	own	own
+counter-tolk	4	405	3	ad7a510518f7a7e7a9f9464544c2add15e9db56419427116b8bdfcb05efa965d	Tolk	own	own
+usdt-minter	24	11134	23	18d5b6e780ff0bb451254c2c760d09d6e485638cd1407abb97078752c3c1c9ee	FunC	MIT	https://github.com/ton-blockchain/stablecoin-contract/blob/5a3b500267b0bdfc6505a08e5ac661c805cab8b0/contracts/jetton-minter.fc
+usdt-wallet	15	7442	15	8f452d7a4dfd74066b682365177259ed05734435be76b5fd4bd5d8af2b7c3d68	FunC	MIT	https://github.com/ton-blockchain/stablecoin-contract/blob/5a3b500267b0bdfc6505a08e5ac661c805cab8b0/contracts/jetton-wallet.fc
+wallet-v5	20	4583	21	20834b7b72b112147e1b2fb457b84e74d1a30f04f737d4f62a668e9552d2b72f	FunC	MIT	https://github.com/ton-blockchain/wallet-contract-v5/tree/ff2a9cdb5abe3efdba1e773e4d03a53dea1550b1/contracts

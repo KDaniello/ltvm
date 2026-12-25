@@ -1,0 +1,413 @@
+//! IR back to code.
+//!
+//! What a contract does can only be told by the machine. Here it is checked
+//! that the code is the one that was meant, and that it says the same when it
+//! is lifted again.
+
+use std::{fs, path::PathBuf};
+
+use ltvm::{
+    Block, BlockId, Coverage, ErrorCode, Exit, ExitCode, Function, FunctionId, Immediate, Inst,
+    MethodId, Module, Reason, Target, Value, print,
+};
+use ltvm_asm::{BodyId, Code, End, Operand, arithmetic, assemble, control, disassemble};
+use ltvm_cell::{read, write};
+use ltvm_emit::{Error, emit};
+use ltvm_lift::lift;
+
+fn contract(name: &str) -> Module {
+    let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/contracts");
+    let bytes = fs::read(fixtures.join(format!("{name}.boc"))).expect("the contract is there");
+    lift(&disassemble(read(&bytes).expect("the contract is whole")))
+}
+
+/// The IR of a program of one cell.
+fn program(hex: &str) -> Module {
+    let length = u8::try_from(hex.len() / 2).expect("a short program");
+    let mut bag = vec![0xB5, 0xEE, 0x9C, 0x72, 1, 1, 1, 1, 0, length + 2, 0];
+    bag.extend([0, 2 * length]);
+    for at in (0..hex.len()).step_by(2) {
+        let byte = hex.get(at..at + 2).expect("bytes are whole");
+        bag.push(u8::from_str_radix(byte, 16).expect("two digits make a byte"));
+    }
+    lift(&disassemble(read(&bag).expect("the bag is whole")))
+}
+
+/// Writes a module, puts it into cells and takes the cells apart again.
+fn remake(module: &Module) -> Code {
+    let code = emit(module).expect("the module can be written");
+    let tree = assemble(&code).expect("the code can be put into cells");
+    disassemble(read(&write(&tree)).expect("the bag is whole"))
+}
+
+/// The commands of a body, and those of the code in them.
+fn text(code: &Code, id: BodyId) -> String {
+    let body = code.bodies.get(id.0).expect("a body id is in its code");
+    let commands = body.commands.iter().map(|command| {
+        let operands = command.operands.iter().map(|operand| match operand {
+            Operand::Number(number) => format!(" {number}"),
+            Operand::Stack(place) => format!(" s{place}"),
+            Operand::Register(register) => format!(" c{}", register.0),
+            Operand::Code(id) => format!(" {{{}}}", text(code, *id)),
+            Operand::Methods => " methods".into(),
+            Operand::Cell(_) | Operand::Slice(_) => " data".into(),
+        });
+        command.op.name().to_string() + &operands.collect::<String>()
+    });
+    let commands: Vec<String> = commands.collect();
+    assert_eq!(body.end, End::Finished);
+    commands.join(", ")
+}
+
+fn written(hex: &str) -> String {
+    let code = remake(&program(hex));
+    text(&code, code.entry)
+}
+
+#[test]
+fn every_contract_is_written_and_understood_again() {
+    for name in [
+        "acton-counter",
+        "acton-jetton-wallet",
+        "acton-multisig-order",
+        "acton-notcoin-wallet",
+        "acton-root-dns",
+        "counter-func",
+        "counter-tact",
+        "counter-tolk",
+        "usdt-minter",
+        "usdt-wallet",
+        "wallet-v5",
+    ] {
+        let module = contract(name);
+        let again = lift(&remake(&module));
+        assert_eq!(again.coverage, Coverage::Full, "{name}");
+        let numbers = |module: &Module| -> Vec<Option<MethodId>> {
+            module
+                .functions
+                .iter()
+                .map(|function| function.method)
+                .collect()
+        };
+        assert_eq!(numbers(&again), numbers(&module), "{name}");
+        let mut blocks = again.functions.iter().flat_map(|function| &function.blocks);
+        let is_known = blocks.all(|block| !matches!(block.exit, Exit::Unknown { .. }));
+        assert!(is_known, "{name}");
+    }
+}
+
+#[test]
+fn contracts_without_loops_come_back_to_the_same_ir() {
+    for name in [
+        "acton-counter",
+        "acton-jetton-wallet",
+        "acton-notcoin-wallet",
+        "counter-func",
+        "counter-tolk",
+    ] {
+        let module = contract(name);
+        let again = lift(&remake(&module));
+        assert_eq!(print(&again), print(&module), "{name}");
+    }
+}
+
+#[test]
+fn values_are_copied_only_if_they_are_needed_later() {
+    // push2 s0 s1, leq, throwifnot 100, sub
+    let expected = "push2 s0 s1, leq, throwifnot 100, sub";
+    assert_eq!(written("5301bbf2e064a1"), expected);
+}
+
+#[test]
+fn a_fork_with_a_short_end_does_not_come_back() {
+    // IF:<{ INC }>ELSE<{ DEC }> 5 INT ADD
+    let expected = "pushcont_short {inc, pushint_4 5, add}, ifjmp, dec, pushint_4 5, add";
+    assert_eq!(written("91a491a5e275a0"), expected);
+}
+
+#[test]
+fn an_arm_without_code_is_a_return() {
+    // IF:<{ 1 INT }>
+    assert_eq!(written("9171de"), "ifnotret, pushint_4 1");
+}
+
+#[test]
+fn a_loop_keeps_the_return_of_the_function() {
+    // UNTIL:<{ DEC DUP 0 LESSINT }>
+    let turn = "dec, dup, lessint 0, ifnotret, swap, popctr c0";
+    let expected = format!("pushctr c0, swap, pushcont_short {{{turn}}}, again");
+    assert_eq!(written("94a520c100e6"), expected);
+}
+
+#[test]
+fn a_handler_is_set_and_put_back() {
+    // <{ DIV }> PUSHCONT <{ NIP }> PUSHCONT TRY INC
+    let set = "setcontctr c0, pushctr c2, tuck, swap, setcontctr c2, popctr c2";
+    let run = "rotrev, div, swap, popctr c2, inc";
+    let expected = format!("pushcont_short {{inc, nip}}, pushctr c0, swap, {set}, {run}");
+    assert_eq!(written("92a9049131f2ffa4"), expected);
+}
+
+#[test]
+fn a_function_that_must_not_lose_what_the_caller_has_sees_only_its_own() {
+    // CONT:<{ DUP CONT:<{ 2DROP }> 1 -1 SETCONTARGS CONT:<{ DUP 5 THROWIF }> SWAP TRY
+    // }> 1 -1 CALLXARGS
+    let written = written("9c20915bec1f9320f24501f2ffdb01");
+    assert!(written.starts_with("pushcont"), "{written}");
+    assert!(written.ends_with("}, callxargs 1"), "{written}");
+}
+
+#[test]
+fn a_method_that_may_empty_the_stack_is_called_with_a_part_of_it() {
+    let mut contract = calling(5);
+    let method = contract.functions.last_mut().expect("there is a method");
+    method.blocks = vec![block(&[0], Exit::ReturnOnly(vec![Value(0)]))];
+    let entry = contract.functions.first_mut().expect("there is an entry");
+    let entry = entry.blocks.first_mut().expect("a function has blocks");
+    entry.params = vec![Value(0)];
+    let call = entry.body.first_mut().expect("the entry calls");
+    (call.args, call.results) = (vec![Value(0)], vec![Value(1)]);
+    entry.exit = Exit::Return(vec![Value(1)]);
+    let code = remake(&contract);
+    let written = text(&code, code.entry);
+    let call = "preparedict 5, callxargs_1 2 1";
+    assert!(written.ends_with(call), "{written}");
+}
+
+#[test]
+fn a_function_cannot_both_lose_the_stack_and_keep_it() {
+    let fails = Block {
+        handler: Some(to(1, &[])),
+        ..block(&[], Exit::ReturnOnly(vec![]))
+    };
+    let handler = block(&[0, 1], Exit::Return(vec![]));
+    let function = FunctionId(0);
+    assert_eq!(
+        emit(&module(vec![fails, handler])),
+        Err(Error::WrongReturn { function })
+    );
+}
+
+#[test]
+fn a_handler_may_hold_more_values_than_fit_into_a_short_command() {
+    let count = 20;
+    let all: Vec<u32> = (0..count).collect();
+    let mut fails = block(
+        &[],
+        Exit::Throw {
+            code: ErrorCode::Known(ExitCode(5)),
+            arg: None,
+        },
+    );
+    fails.handler = Some(to(2, &[]));
+    let blocks = vec![
+        block(&all, Exit::Jump(to(1, &[]))),
+        fails,
+        block(
+            &[50, 51],
+            Exit::ReturnOnly(all.iter().copied().map(Value).collect()),
+        ),
+    ];
+    let code = remake(&module(blocks));
+    let written = text(&code, code.entry);
+    assert!(
+        written.contains("pushint_8 20, pushint_4 -1, setcontvarargs"),
+        "{written}"
+    );
+}
+
+#[test]
+fn one_handler_of_two_forks_runs_once() {
+    // DUP IF:<{ CONT:<{ 2DROP 7 INT }> CONT:<{ 5 THROW }> TRY }>
+    // ELSE<{ CONT:<{ 2DROP 7 INT }> CONT:<{ 6 THROW }> TRY }>
+    let hex = "2098925b7792f205f2ff98925b7792f206f2ffe2";
+    let module = program(hex);
+    assert_eq!(print(&lift(&remake(&module))), print(&module));
+}
+
+#[test]
+fn a_loop_goes_on_after_a_caught_error() {
+    // c2 SAVE SAMEALTSAVE 0 INT WHILE:<{ DUP 4 LESSINT }>DO<{ DUP
+    // CONT:<{ 2DROP }> 1 -1 SETCONTARGS CONT:<{ DUP 5 THROWIF }> SWAP TRY INC }>
+    let again = lift(&remake(&program(
+        "eda2edfb709320c1049d20915bec1f9320f24501f2ffa4e8",
+    )));
+    let mut blocks = again.functions.iter().flat_map(|function| &function.blocks);
+    assert!(blocks.all(|block| !matches!(block.exit, Exit::Unknown { .. })));
+}
+
+#[test]
+fn loops_say_the_same_when_they_are_lifted_again() {
+    for hex in [
+        // WHILE:<{ DUP 0 GTINT }>DO<{ DEC }>
+        "9320c20091a5e8",
+        // UNTIL:<{ DEC DUP 0 LESSINT }>
+        "94a520c100e6",
+        // <{ SAMEALTSAVE AGAIN:<{ DEC DUP 0 LESSINT IFRETALT }> }> PUSHCONT EXECUTE INC
+        "9aedfb96a520c100e308ead8a4",
+    ] {
+        let module = program(hex);
+        assert_eq!(print(&lift(&remake(&module))), print(&module), "{hex}");
+    }
+}
+
+fn block(params: &[u32], exit: Exit) -> Block {
+    Block {
+        params: params.iter().copied().map(Value).collect(),
+        body: vec![],
+        exit,
+        handler: None,
+    }
+}
+
+fn to(block: usize, args: &[u32]) -> Target {
+    Target {
+        block: BlockId(block),
+        args: args.iter().copied().map(Value).collect(),
+    }
+}
+
+fn module(blocks: Vec<Block>) -> Module {
+    Module {
+        functions: vec![Function {
+            method: None,
+            blocks,
+        }],
+        cells: vec![],
+        coverage: Coverage::Full,
+    }
+}
+
+#[test]
+fn a_loop_with_two_ways_in_gets_a_chooser() {
+    // b0 leads into the circle of b1 and b2 at both of them.
+    let fork = |condition, yes, no| Exit::Branch {
+        condition: Value(condition),
+        yes,
+        no,
+    };
+    let blocks = vec![
+        block(&[0, 1], fork(1, to(1, &[0]), to(2, &[0]))),
+        block(&[2], fork(2, to(2, &[2]), to(3, &[2]))),
+        block(&[3], fork(3, to(1, &[3]), to(3, &[3]))),
+        block(&[4], Exit::Return(vec![Value(4)])),
+    ];
+    let again = lift(&remake(&module(blocks)));
+    let mut blocks = again.functions[0].blocks.iter();
+    assert!(blocks.all(|block| !matches!(block.exit, Exit::Unknown { .. })));
+}
+
+#[test]
+fn a_module_that_is_not_known_whole_is_refused() {
+    let mut partial = module(vec![block(&[], Exit::Return(vec![]))]);
+    partial.coverage = Coverage::Partial;
+    assert_eq!(emit(&partial), Err(Error::MissingMethods));
+    let unknown = module(vec![block(
+        &[],
+        Exit::Unknown {
+            reason: Reason::UnknownJump,
+            values: vec![],
+        },
+    )]);
+    let error = Error::UnknownCode {
+        function: FunctionId(0),
+        block: BlockId(0),
+    };
+    assert_eq!(emit(&unknown), Err(error));
+}
+
+#[test]
+fn a_call_needs_a_method_number() {
+    let mut calling = block(&[], Exit::Return(vec![]));
+    calling.body.push(Inst {
+        op: control::CALLDICT,
+        args: vec![],
+        results: vec![],
+        immediates: vec![Immediate::Function(FunctionId(0))],
+    });
+    let function = FunctionId(0);
+    assert_eq!(
+        emit(&module(vec![calling])),
+        Err(Error::WrongCall { function })
+    );
+}
+
+/// A contract whose entry calls the method with the number.
+fn calling(number: i32) -> Module {
+    let mut entry = block(&[], Exit::Return(vec![]));
+    entry.body.push(Inst {
+        op: control::CALLDICT,
+        args: vec![],
+        results: vec![],
+        immediates: vec![Immediate::Function(FunctionId(1))],
+    });
+    let mut contract = module(vec![entry]);
+    contract.functions.push(method(number));
+    contract
+}
+
+fn method(number: i32) -> Function {
+    Function {
+        method: Some(MethodId(number)),
+        blocks: vec![block(&[], Exit::Return(vec![]))],
+    }
+}
+
+#[test]
+fn an_entry_with_code_of_its_own_lets_methods_be_called() {
+    let code = remake(&calling(5));
+    let dispatcher = "pushcont {dictpushconst methods 19, dictigetjmpz}, popctr c3";
+    let expected = format!("{dispatcher}, calldict 5");
+    assert_eq!(text(&code, code.entry), expected);
+}
+
+#[test]
+fn a_call_by_any_number_is_written() {
+    for (number, call) in [
+        (0xFF, "calldict 255"),
+        (0x100, "calldict_long 256"),
+        (0x3FFF, "calldict_long 16383"),
+        (0x4000, "pushint_16 16384, pushctr c3, execute"),
+        (70000, "pushint_long 70000, pushctr c3, execute"),
+        (-2, "pushint_4 -2, pushctr c3, execute"),
+        (-129, "pushint_16 -129, pushctr c3, execute"),
+    ] {
+        let code = remake(&calling(number));
+        let written = text(&code, code.entry);
+        assert!(
+            written.ends_with(&format!("popctr c3, {call}")),
+            "{written}"
+        );
+    }
+}
+
+#[test]
+fn a_method_number_is_one_of_a_kind_and_fits_into_a_key() {
+    for numbers in [[7, 7], [7, 1 << 18], [7, -(1 << 18) - 1]] {
+        let mut contract = module(vec![block(&[], Exit::Return(vec![]))]);
+        contract.functions.extend(numbers.map(method));
+        let function = FunctionId(2);
+        assert_eq!(emit(&contract), Err(Error::WrongMethod { function }));
+    }
+}
+
+#[test]
+fn more_values_than_can_be_reached_are_refused() {
+    let count = 300;
+    let mut wide = block(&[0], Exit::Return(vec![Value(0), Value(1)]));
+    wide.body = (1..count)
+        .map(|result| Inst {
+            op: arithmetic::PUSHINT_4,
+            args: vec![],
+            results: vec![Value(result)],
+            immediates: vec![Immediate::Number(1.into())],
+        })
+        .collect();
+    let all: Vec<Value> = (0..count).rev().map(Value).collect();
+    wide.exit = Exit::Return(all);
+    let function = FunctionId(0);
+    assert_eq!(
+        emit(&module(vec![wide])),
+        Err(Error::StackTooDeep { function })
+    );
+}

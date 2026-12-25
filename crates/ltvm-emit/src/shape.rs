@@ -1,0 +1,459 @@
+//! Blocks to pieces of code that contain each other.
+//!
+//! TVM cannot jump to a block. It can only run a piece of code that lies on
+//! the stack or in a cell. When the code is over, the machine goes to `c0`,
+//! and that is the cheapest jump there is. So at every place it is known what
+//! `c0` leads to:
+//!
+//! | Where                       | The end of the code leads to         |
+//! |-----------------------------|--------------------------------------|
+//! | in a function               | the one who called it                |
+//! | in a loop                   | the start of the loop                |
+//! | in the arms of a fork       | the block where they meet            |
+//!
+//! All other jumps are written so:
+//!
+//! - A block that only one way leads to is written right there.
+//! - A block that many ways lead to is a cell of its own, and each of them ends
+//!   with a reference to it. A short one is written anew in each place.
+//!
+//! The blocks are written from the last one to the first, so what a block
+//! leads to is always written before it.
+
+use alloc::{
+    collections::{BTreeMap, BTreeSet},
+    vec,
+    vec::Vec,
+};
+
+use ltvm::BlockId;
+use ltvm_asm::{Body, BodyId, Command, End, Op, Operand, cell, control};
+
+use crate::{
+    graph::Graph,
+    place::{Code, Edge, Leave, Placed, Step},
+};
+
+/// A block no longer than this is written anew wherever it is needed. To load
+/// a cell costs 100, and to run a bit of code costs 1.
+const COPIED_BITS_MAX: usize = 100;
+/// A `pushcont` costs the same however much code it carries, and code in a cell
+/// of its own costs 100 more when it runs. So all is carried that fits into
+/// one cell with the code around it.
+const CELL_BITS: usize = 1000;
+/// In one search for the block where a fork meets, no more are looked at.
+const ARMS_MAX: usize = 1 << 12;
+
+/// Bodies of the whole contract.
+pub(crate) struct Bodies {
+    pub(crate) list: Vec<Body>,
+    /// How long each of them is, with all the code that it carries.
+    bits: Vec<usize>,
+    /// The first bodies are the functions, by their numbers.
+    empty: Option<BodyId>,
+}
+
+/// Code from some place on to its end.
+#[derive(Clone, Default)]
+struct Piece {
+    /// The last one first: code is put before what is there.
+    steps: Vec<Command>,
+    next: Option<BodyId>,
+    bits: usize,
+    /// How many of them lie in the cell that the code starts in.
+    cell_bits: usize,
+}
+
+struct Shaper<'a> {
+    graph: &'a Graph,
+    placed: &'a BTreeMap<BlockId, Placed>,
+    bodies: &'a mut Bodies,
+    /// For each fork whose arms come back, the block where they meet.
+    meetings: BTreeMap<BlockId, BlockId>,
+    /// What the end of the code leads to in each block, if it is not the
+    /// caller of the function.
+    returns: BTreeMap<BlockId, BlockId>,
+    pieces: BTreeMap<BlockId, Piece>,
+    /// Blocks that have a body of their own.
+    cells: BTreeMap<BlockId, BodyId>,
+}
+
+impl Bodies {
+    /// Keeps places for so many functions.
+    pub(crate) fn new(functions: usize) -> Self {
+        let body = Body {
+            commands: vec![],
+            end: End::Finished,
+        };
+        Self {
+            list: vec![body; functions],
+            bits: vec![0; functions],
+            empty: None,
+        }
+    }
+
+    pub(crate) fn add(&mut self, body: Body) -> BodyId {
+        let bits = body.commands.iter().map(|command| self.bits_of(command));
+        self.bits.push(bits.sum());
+        self.list.push(body);
+        BodyId(self.list.len() - 1)
+    }
+
+    /// The bits of a command and of the code in it.
+    fn bits_of(&self, command: &Command) -> usize {
+        let inner = match command.operands.as_slice() {
+            [Operand::Code(body)] if command.op == cell::PUSHCONT_SHORT => {
+                self.bits.get(body.0).copied().unwrap_or(0)
+            }
+            _ => 0,
+        };
+        command.bits() + inner
+    }
+
+    fn empty(&mut self) -> BodyId {
+        if let Some(id) = self.empty {
+            return id;
+        }
+        let id = self.add(Body {
+            commands: vec![],
+            end: End::Finished,
+        });
+        self.empty = Some(id);
+        id
+    }
+}
+
+impl Piece {
+    fn into_body(self) -> Body {
+        let mut commands = self.steps;
+        commands.reverse();
+        let end = self.next.map_or(End::Finished, End::Next);
+        Body { commands, end }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.steps.is_empty() && self.next.is_none()
+    }
+}
+
+impl Shaper<'_> {
+    /// Finds out for each block what `c0` holds there. Goes from the first
+    /// block on, so the blocks above are always done.
+    fn find_returns(&mut self) {
+        for id in &self.graph.order {
+            let above = self.graph.dominator.get(id).copied();
+            let mut here = above.and_then(|above| {
+                let is_meeting = self.meetings.get(&above) == Some(id);
+                let in_arm = self.meetings.get(&above).filter(|_| !is_meeting);
+                in_arm.or_else(|| self.returns.get(&above)).copied()
+            });
+            // On the way out of a loop the function puts its own c0 back.
+            while let Some(first) = here
+                && let Some(body) = self.graph.loops.get(&first)
+                && !body.contains(id)
+            {
+                here = self.outside(first);
+            }
+            if self.graph.loops.contains_key(id) {
+                here = Some(*id);
+            }
+            if let Some(first) = here {
+                self.returns.insert(*id, first);
+            }
+            if let Some(meeting) = self.find_meeting(*id) {
+                self.meetings.insert(*id, meeting);
+            }
+        }
+    }
+
+    /// What `c0` holds before a loop is begun.
+    fn outside(&self, first: BlockId) -> Option<BlockId> {
+        let start = self.graph.dominator.get(&first)?;
+        self.returns.get(start).copied()
+    }
+
+    /// The block where both ways of a fork meet, if nothing between leads
+    /// elsewhere.
+    fn find_meeting(&self, id: BlockId) -> Option<BlockId> {
+        let Leave::Fork { yes, no } = &self.placed.get(&id)?.leave else {
+            return None;
+        };
+        let candidates = self.graph.order.iter().filter(|block| {
+            let before = self.graph.before.get(block).map_or(0, Vec::len);
+            before > 1 && self.graph.dominator.get(block) == Some(&id)
+        });
+        // No arm comes to a handler: an error leads there.
+        let handlers: BTreeSet<BlockId> = self.graph.handlers.values().copied().collect();
+        let candidates = candidates.filter(|block| !handlers.contains(block));
+        let mut candidates = candidates.copied();
+        let meeting = candidates.next().filter(|_| candidates.next().is_none())?;
+        if self.graph.loops.contains_key(&meeting) || self.is_short_end(meeting) {
+            return None;
+        }
+        let mut seen = BTreeSet::new();
+        let mut left = vec![yes.to, no.to];
+        while let Some(block) = left.pop() {
+            if block == meeting || !seen.insert(block) {
+                continue;
+            }
+            let leaves = matches!(self.placed.get(&block)?.leave, Leave::Return);
+            let is_inside = self.graph.dominates(id, block) && block != id;
+            if leaves || !is_inside || seen.len() > ARMS_MAX || self.returns_alt(block) {
+                return None;
+            }
+            // A handler that was set before the fork does not return to the arms.
+            let handler = self.graph.handlers.get(&block);
+            let known = handler.filter(|to| self.graph.handlers.get(&id) == Some(to));
+            let after = self.graph.after.get(&block).into_iter().flatten();
+            left.extend(after.filter(|to| Some(*to) != known));
+        }
+        Some(meeting)
+    }
+
+    /// Whether the code ends soon after this block starts. Then each arm does it
+    /// on its own, and none has to come back.
+    fn is_short_end(&self, id: BlockId) -> bool {
+        self.placed.get(&id).is_some_and(|placed| {
+            let bits = placed.steps.iter().map(|step| match step {
+                Step::Command(command) => command.bits(),
+                Step::Push(_) => COPIED_BITS_MAX,
+            });
+            let is_end = matches!(placed.leave, Leave::Return | Leave::Never);
+            is_end && bits.sum::<usize>() <= COPIED_BITS_MAX
+        })
+    }
+
+    /// Whether the block leaves the function by its last command.
+    fn returns_alt(&self, id: BlockId) -> bool {
+        let last = self.placed.get(&id).and_then(|placed| placed.steps.last());
+        let Some(Step::Command(command)) = last else {
+            return false;
+        };
+        command.op == control::RETALT || command.op == ltvm_asm::dictionary::DICTIGETJMPZ
+    }
+
+    fn write_block(&mut self, id: BlockId) -> Piece {
+        let placed = self.placed.get(&id).expect("every block is placed");
+        let mut piece = match &placed.leave {
+            Leave::Return | Leave::Never => Piece::default(),
+            Leave::Goto(edge) => self.write_way(id, edge),
+            Leave::Fork { yes, no } => self.write_fork(id, yes, no),
+        };
+        self.put_all(&mut piece, &placed.steps);
+        piece
+    }
+
+    fn put_all(&mut self, piece: &mut Piece, steps: &[Step]) {
+        for step in steps.iter().rev() {
+            match step {
+                Step::Command(command) => self.put(piece, command.clone()),
+                Step::Push(code) => {
+                    let body = match code {
+                        Code::Block(id) => self.cell_of(*id),
+                        Code::Function(id) => BodyId(id.0),
+                        Code::Nothing => self.bodies.empty(),
+                    };
+                    self.put(piece, with_code(cell::PUSHCONT_SHORT, body));
+                }
+            }
+        }
+    }
+
+    /// The code from the way out of a block on.
+    fn write_way(&mut self, from: BlockId, edge: &Edge) -> Piece {
+        let mut piece = self.write_target(from, edge.to);
+        self.put_all(&mut piece, &edge.steps);
+        piece
+    }
+
+    fn write_target(&mut self, from: BlockId, to: BlockId) -> Piece {
+        let is_loop = self.graph.loops.contains_key(&to);
+        let is_turn = is_loop && self.graph.is_back(from, to);
+        if is_turn || self.return_on_way(from, to) == Some(to) {
+            return Piece::default();
+        }
+        if is_loop {
+            let body = self.cell_of(to);
+            let mut piece = Piece::default();
+            self.put(&mut piece, bare(control::AGAIN));
+            self.put(&mut piece, with_code(self.form_of(body), body));
+            return piece;
+        }
+        if self.graph.is_reached_once(to)
+            && let Some(piece) = self.pieces.remove(&to)
+        {
+            return piece;
+        }
+        let known = self.pieces.get(&to);
+        let known = known.expect("what is led to is written before");
+        if known.bits <= COPIED_BITS_MAX {
+            return known.clone();
+        }
+        Piece {
+            next: Some(self.cell_of(to)),
+            ..Piece::default()
+        }
+    }
+
+    /// What `c0` holds on the way between two blocks, after the loops that are
+    /// left have put it back.
+    fn return_on_way(&self, from: BlockId, to: BlockId) -> Option<BlockId> {
+        let mut here = match self.meetings.get(&from) {
+            Some(meeting) => Some(*meeting),
+            None => self.returns.get(&from).copied(),
+        };
+        while let Some(first) = here
+            && let Some(body) = self.graph.loops.get(&first)
+            && !body.contains(&to)
+        {
+            here = self.outside(first);
+        }
+        here
+    }
+
+    /// The body of a block that is run from several places or by its name.
+    fn cell_of(&mut self, id: BlockId) -> BodyId {
+        if let Some(body) = self.cells.get(&id) {
+            return *body;
+        }
+        let piece = self.pieces.get(&id).cloned();
+        let piece = piece.expect("what is led to is written before");
+        let body = self.bodies.add(piece.into_body());
+        self.cells.insert(id, body);
+        body
+    }
+
+    /// Short code is carried in the instruction, and long code lies in a cell.
+    fn form_of(&self, body: BodyId) -> Op {
+        let bits = self.bodies.bits.get(body.0).copied().unwrap_or(0);
+        if bits <= CELL_BITS {
+            cell::PUSHCONT_SHORT
+        } else {
+            cell::PUSHREFCONT
+        }
+    }
+
+    /// Puts a command before the code that is there.
+    fn put(&self, piece: &mut Piece, command: Command) {
+        let bits = self.bodies.bits_of(&command);
+        piece.bits += bits;
+        piece.cell_bits += bits;
+        if piece.cell_bits > CELL_BITS {
+            piece.cell_bits = bits;
+        }
+        piece.steps.push(command);
+    }
+
+    fn write_fork(&mut self, id: BlockId, yes: &Edge, no: &Edge) -> Piece {
+        let yes = self.write_way(id, yes);
+        let no = self.write_way(id, no);
+        if let Some(meeting) = self.meetings.get(&id).copied() {
+            let mut piece = self.pieces.remove(&meeting).unwrap_or_default();
+            self.put_arms(&mut piece, yes, no);
+            return piece;
+        }
+        // One arm is run by a jump, and the code goes on with the other.
+        let forms = if no.bits < yes.bits {
+            [control::IFNOTRET, control::IFNOTJMP, control::IFNOTJMPREF]
+        } else {
+            [control::IFRET, control::IFJMP, control::IFJMPREF]
+        };
+        let (short, mut long) = if no.bits < yes.bits {
+            (no, yes)
+        } else {
+            (yes, no)
+        };
+        self.put_arm(&mut long, short, forms);
+        long
+    }
+
+    /// Calls one arm or the other. Both come back.
+    fn put_arms(&mut self, piece: &mut Piece, yes: Piece, no: Piece) {
+        if no.is_empty() {
+            self.put_arm(piece, yes, [control::IF, control::IF, control::IFREF]);
+            return;
+        }
+        if yes.is_empty() {
+            self.put_arm(
+                piece,
+                no,
+                [control::IFNOT, control::IFNOT, control::IFNOTREF],
+            );
+            return;
+        }
+        let room = CELL_BITS.saturating_sub(piece.cell_bits);
+        let no_is_short = no.bits <= room;
+        let room = if no_is_short { room - no.bits } else { room };
+        let yes_is_short = yes.bits <= room;
+        let yes = self.bodies.add(yes.into_body());
+        let no = self.bodies.add(no.into_body());
+        let carry = |body| with_code(cell::PUSHCONT_SHORT, body);
+        // From the last command to the first.
+        let commands = match (yes_is_short, no_is_short) {
+            (true, true) => vec![bare(control::IFELSE), carry(no), carry(yes)],
+            (false, true) => vec![with_code(control::IFREFELSE, yes), carry(no)],
+            (true, false) => vec![with_code(control::IFELSEREF, no), carry(yes)],
+            (false, false) => vec![Command {
+                op: control::IFREFELSEREF,
+                operands: vec![Operand::Code(yes), Operand::Code(no)],
+            }],
+        };
+        for command in commands {
+            self.put(piece, command);
+        }
+    }
+
+    /// Runs one arm. The forms are for no code, for code that is carried, and
+    /// for code in a cell.
+    fn put_arm(&mut self, piece: &mut Piece, arm: Piece, forms: [Op; 3]) {
+        let [empty, carried, referred] = forms;
+        if arm.is_empty() && empty != carried {
+            self.put(piece, bare(empty));
+            return;
+        }
+        let is_short = arm.bits + piece.cell_bits <= CELL_BITS;
+        let body = self.bodies.add(arm.into_body());
+        if is_short {
+            self.put(piece, bare(carried));
+            self.put(piece, with_code(cell::PUSHCONT_SHORT, body));
+        } else {
+            self.put(piece, with_code(referred, body));
+        }
+    }
+}
+
+/// Writes the code of a function.
+pub(crate) fn shape(
+    graph: &Graph,
+    placed: &BTreeMap<BlockId, Placed>,
+    bodies: &mut Bodies,
+) -> Body {
+    let mut shaper = Shaper {
+        graph,
+        placed,
+        bodies,
+        meetings: BTreeMap::new(),
+        returns: BTreeMap::new(),
+        pieces: BTreeMap::new(),
+        cells: BTreeMap::new(),
+    };
+    shaper.find_returns();
+    for id in graph.order.iter().rev() {
+        let piece = shaper.write_block(*id);
+        shaper.pieces.insert(*id, piece);
+    }
+    let first = shaper.pieces.remove(&BlockId(0)).unwrap_or_default();
+    first.into_body()
+}
+
+fn bare(op: Op) -> Command {
+    let operands = vec![];
+    Command { op, operands }
+}
+
+fn with_code(op: Op, body: BodyId) -> Command {
+    Command {
+        op,
+        operands: vec![Operand::Code(body)],
+    }
+}

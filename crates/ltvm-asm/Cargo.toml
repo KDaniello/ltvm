@@ -1,0 +1,12 @@
+[package]
+name = "ltvm-asm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+ltvm-cell.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,37 @@
+allow-expect-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-print-in-tests = true
+allow-unwrap-in-tests = true
+avoid-breaking-exported-api = false
+
+cognitive-complexity-threshold = 15
+enum-variant-size-threshold = 256
+max-fn-params-bools = 0
+max-struct-bools = 1
+too-many-arguments-threshold = 6
+too-many-lines-threshold = 40
+
+source-item-ordering = ["module"]
+module-items-ordered-within-groupings = "none"
+module-item-order-groupings = [
+    ["modules", ["extern_crate", "mod", "foreign_mod"]],
+    ["use", ["use"]],
+    ["macros", ["macro", "global_asm"]],
+    ["constants", ["static", "const"]],
+    ["types", ["ty_alias", "enum", "struct", "union", "trait", "trait_alias"]],
+    ["behaviour", ["impl"]],
+    ["functions", ["fn", "test_binder_constraints"]],
+]
+
+disallowed-methods = [
+    { path = "std::env::var", reason = "a setting arrives as an argument" },
+    { path = "std::env::var_os", reason = "a setting arrives as an argument" },
+    { path = "std::env::vars", reason = "a setting arrives as an argument" },
+    { path = "std::thread::sleep", reason = "a wait hides an ordering bug" },
+    { path = "std::time::Instant::now", reason = "the same input gives the same output" },
+    { path = "std::time::SystemTime::now", reason = "the same input gives the same output" },
+]
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "its order changes between runs, use BTreeMap" },
+    { path = "std::collections::HashSet", reason = "its order changes between runs, use BTreeSet" },
+]

@@ -1,0 +1,72 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+
+[workspace.dependencies]
+ltvm = { path = "crates/ltvm" }
+ltvm-asm = { path = "crates/ltvm-asm" }
+ltvm-cell = { path = "crates/ltvm-cell" }
+ltvm-lift = { path = "crates/ltvm-lift" }
+
+[workspace.lints.rust]
+rust_2018_idioms = { level = "warn", priority = -1 }
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+unsafe_code = "deny"
+unused_lifetimes = "warn"
+unused_must_use = "deny"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+cognitive_complexity = "warn"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+arbitrary_source_item_ordering = "deny"
+as_conversions = "deny"
+collection_is_never_read = "deny"
+dbg_macro = "deny"
+disallowed_methods = "deny"
+disallowed_types = "deny"
+exit = "deny"
+float_arithmetic = "deny"
+fn_params_excessive_bools = "deny"
+indexing_slicing = "deny"
+let_underscore_must_use = "deny"
+mem_forget = "deny"
+module_name_repetitions = "deny"
+multiple_inherent_impl = "deny"
+or_fun_call = "deny"
+partial_pub_fields = "deny"
+print_stderr = "deny"
+print_stdout = "deny"
+redundant_clone = "deny"
+rest_pat_in_fully_bound_structs = "deny"
+struct_excessive_bools = "deny"
+todo = "deny"
+undocumented_unsafe_blocks = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"
+wildcard_enum_match_arm = "deny"
+wildcard_imports = "deny"
+
+[workspace.lints.rustdoc]
+all = { level = "warn", priority = -1 }
+broken_intra_doc_links = "deny"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+codegen-units = 1
+lto = "fat"
+overflow-checks = true

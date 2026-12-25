@@ -20,7 +20,7 @@ use ltvm_asm::{
 
 use crate::{
     contract::Halt,
-    conts::{C0, C1, C2, ContId, Kind, Turn},
+    conts::{C0, C1, C2, C3, ContId, Kind, Turn},
     draft::{Below, State},
     path::Path,
     stack::Slot,
@@ -50,7 +50,7 @@ impl Path<'_, '_> {
                 Ok(Some(exit.unwrap_or_else(|| self.jump_back(C0))))
             }
             Control::PushDictionary => self.push_dictionary(command).map(|()| None),
-            Control::FindMethod => self.find_method(undescribed).map(Some),
+            Control::FindMethod(saving) => self.find_method(saving, undescribed).map(Some),
             Control::PushCode(source) => {
                 let code = self.source(source, command)?;
                 self.state.stack.push(Slot::Code(code));
@@ -79,6 +79,13 @@ impl Path<'_, '_> {
         {
             self.take_method();
             return self.call_by_number(id, control::CALLDICT);
+        }
+        if let (When::Always, Way::Call(Source::Stack) | Way::Jump(Source::Stack)) = (when, way)
+            && let Some(Slot::Value(code)) = self.state.stack.slots().last().copied()
+        {
+            self.state.stack.pop();
+            let next = matches!(way, Way::Call(_)).then_some(self.next);
+            return self.run_value(code, next).map(Some);
         }
         let code = match way {
             Way::Call(source) | Way::Jump(source) => Some(self.source(source, command)?),
@@ -366,12 +373,11 @@ impl Path<'_, '_> {
 
     fn call_method(&mut self, command: &Command) -> Result<Option<Exit>, Halt> {
         let [.., c3] = self.state.registers.0;
-        let number = match command.operands.first() {
-            Some(Operand::Number(number)) => number.to_i64(),
-            Some(_) | None => None,
-        };
-        let id = number.and_then(|number| self.contract.find_method(c3, number));
-        self.call_by_number(id.ok_or(UNKNOWN_JUMP)?, command.op)
+        let number = Amount::Operand(0).in_command(&command.operands);
+        match self.contract.find_method(c3, number) {
+            Some(id) => self.call_by_number(id, command.op),
+            None => self.run_by_number(number, command.op).map(Some),
+        }
     }
 
     /// Runs a method and takes what it gives. It must be known how many values
@@ -383,10 +389,9 @@ impl Path<'_, '_> {
         if is_short && self.state.below == Below::Nothing {
             return Err(UNKNOWN_JUMP);
         }
-        if let Some(lifted) = self.contract.lifted.get(&id) {
-            self.lost.extend(&lifted.changed);
-            self.draft.changed.extend(&lifted.changed);
-        }
+        let changed = self.contract.changed_by(id);
+        self.lost.extend(&changed);
+        self.draft.changed.extend(changed);
         let inst = Inst {
             op,
             args: self.args(signature.takes)?,
@@ -411,7 +416,7 @@ impl Path<'_, '_> {
 
     /// The jump by the method table. The method is a function of its own, so
     /// it must be able to return where any function does.
-    fn find_method(&mut self, undescribed: Halt) -> Result<Exit, Halt> {
+    fn find_method(&mut self, saving: Saving, undescribed: Halt) -> Result<Exit, Halt> {
         let key_bits = self.state.stack.pop();
         let table = self.state.stack.pop();
         if table != Slot::Methods || !self.contract.is_key_length(key_bits) {
@@ -428,7 +433,9 @@ impl Path<'_, '_> {
         let values = self.all_values()?;
         let number = self.value(number)?;
         self.contract.enters_methods(c3);
-        self.state.stack.push(Slot::Value(number));
+        if saving == Saving::Kept {
+            self.state.stack.push(Slot::Value(number));
+        }
         Ok(Exit::Method {
             number,
             values,
@@ -462,7 +469,7 @@ impl Path<'_, '_> {
             | Control::CallMethod
             | Control::JumpMethod
             | Control::PushDictionary
-            | Control::FindMethod
+            | Control::FindMethod(_)
             | Control::PushCode(_)
             | Control::CallWith(_)
             | Control::PushMethod
@@ -496,10 +503,17 @@ impl Path<'_, '_> {
         *old_c1 = c1;
     }
 
-    /// Code in a register is known, data is not.
+    /// Code in a register is known, data is not. What was put into `c3` from the
+    /// stack is a value again.
     fn push_register(&mut self, command: &Command) -> Result<(), Halt> {
-        match self.state.registers.0.get(register_of(command)) {
-            Some(code) => self.state.stack.push(Slot::Code(*code)),
+        let register = register_of(command);
+        let code = self.state.registers.0.get(register).copied();
+        let is_lost = |code| self.contract.conts.cont(code).kind == Kind::Unknown;
+        match code {
+            Some(code) if register == C3 && is_lost(code) && self.contract.has_dispatcher() => {
+                self.inst(command, 0, 1)?;
+            }
+            Some(code) => self.state.stack.push(Slot::Code(code)),
             None => self.inst(command, 0, 1)?,
         }
         Ok(())
@@ -509,6 +523,11 @@ impl Path<'_, '_> {
         let register = register_of(command);
         if self.state.registers.0.get(register).is_none() {
             return self.inst(command, 1, 0);
+        }
+        if register == C3
+            && let Some(Slot::Value(_)) = self.state.stack.slots().last()
+        {
+            return self.lose_methods(command);
         }
         let code = self.pop_code()?;
         if let Some(place) = self.state.registers.0.get_mut(register) {

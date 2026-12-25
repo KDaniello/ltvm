@@ -207,7 +207,16 @@ fn exit_text(exit: &Exit) -> String {
             let method = with_values(&method, " with ", values);
             format!("{method} else {}", target_text(missing))
         }
+        Exit::Run { code, values, then } => run_text(*code, values, *then),
         Exit::Unknown { reason, values } => with_values(&reason_text(*reason), " with ", values),
+    }
+}
+
+fn run_text(code: Value, values: &[Value], then: Option<FunctionId>) -> String {
+    let run = with_values(&format!("run {}", value_text(code)), " with ", values);
+    match then {
+        Some(FunctionId(then)) => format!("{run} then f{then}"),
+        None => run,
     }
 }
 

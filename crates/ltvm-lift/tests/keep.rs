@@ -156,3 +156,81 @@ b0(v0):
 ";
     assert_eq!(text("91a491a5ed40edf0edf0d8"), expected);
 }
+
+#[test]
+fn what_follows_code_that_is_only_a_value_starts_with_nothing_known() {
+    // INC SWAP BLESS EXECUTE ADD
+    let expected = "\
+fn f0 {
+b0(v0, v1):
+    v2 = inc v1
+    v3 = bless v0
+    run v3 with v2 then f1
+}
+
+fn f1 {
+b0(v0, v1):
+    v2 = add v0, v1
+    return v2
+}
+";
+    assert_eq!(text("a401ed1ed8a0"), expected);
+}
+
+#[test]
+fn a_jump_to_a_value_returns_to_the_caller() {
+    // BLESS JMPX
+    let expected = "\
+fn f0 {
+b0(v0):
+    v1 = bless v0
+    run v1
+}
+";
+    assert_eq!(text("ed1ed9"), expected);
+}
+
+#[test]
+fn a_command_takes_as_many_values_as_the_number_on_top_tells() {
+    // 2 INT HASHEXT_SHA256
+    let expected = "\
+fn f0 {
+b0(v0, v1):
+    v2 = pushint_4 2
+    v3 = hashext v0, v1, v2, 0
+    return v3
+}
+";
+    assert_eq!(text("72f90400"), expected);
+}
+
+#[test]
+fn printing_the_stack_is_not_a_part_of_the_ir() {
+    // STRDUMP s0 DUMP DUMPSTK INC
+    let expected = "\
+fn f0 {
+b0(v0):
+    v1 = inc v0
+    return v1
+}
+";
+    assert_eq!(text("fe14fe20fe00a4"), expected);
+}
+
+#[test]
+fn a_register_can_be_written_into_a_handler_by_hand() {
+    // c4 PUSH CONT:<{ 2DROP }> c4 SETCONTCTR CONT:<{ 5 THROW }> SWAP TRY
+    let expected = "\
+fn f0 {
+b0():
+    v0 = pushctr c4
+    jump b1()
+b1() catch b2():
+    throw 5
+b2(v1, v2):
+    popctr v0, c4
+    return only
+}
+";
+    assert_eq!(text("ed44915bed6492f20501f2ff"), expected);
+}

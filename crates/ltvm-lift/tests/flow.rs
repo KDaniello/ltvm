@@ -256,12 +256,12 @@ b0(v0):
 }
 
 #[test]
-fn code_that_came_from_outside_is_not_followed() {
+fn code_that_came_from_outside_is_run_as_a_value() {
     // EXECUTE
     let expected = "\
 fn f0 {
 b0(v0):
-    unknown jump with v0
+    run v0
 }
 ";
     assert_eq!(text("d8"), expected);

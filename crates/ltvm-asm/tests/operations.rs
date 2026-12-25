@@ -1,4 +1,4 @@
-use ltvm_asm::{Effect, Op, all, cell, context, control, debug, dictionary, stack, tuple};
+use ltvm_asm::{Effect, Op, all, cell, context, control, dictionary, stack, tuple};
 
 fn pairs() -> impl Iterator<Item = (Op, Op)> {
     all()
@@ -34,10 +34,7 @@ fn an_effect_is_not_told_where_it_is_more_than_the_table_can_say() {
         // They write the code in a register into a value.
         control::PUSHCTRX,
         control::THENRET,
-        tuple::TUPLEVAR,
-        // They look at the stack and take nothing.
-        debug::DUMPSTK,
-        debug::STRDUMP,
+        tuple::EXPLODEVAR,
         // It depends on how deep the stack is.
         stack::DEPTH,
     ] {
@@ -58,7 +55,8 @@ fn effects_are_told_for_most_instructions() {
     let count = |is_such: fn(Effect) -> bool| all().filter(|op| is_such(op.effect())).count();
     assert_eq!(count(|effect| matches!(effect, Effect::Fixed { .. })), 592);
     assert_eq!(count(|effect| matches!(effect, Effect::Either { .. })), 125);
-    assert_eq!(count(|effect| matches!(effect, Effect::Control(_))), 75);
-    assert_eq!(count(|effect| matches!(effect, Effect::Moves(_))), 39);
-    assert_eq!(count(|effect| effect == Effect::Undescribed), 77);
+    assert_eq!(count(|effect| matches!(effect, Effect::Control(_))), 76);
+    assert_eq!(count(|effect| matches!(effect, Effect::Moves(_))), 42);
+    assert_eq!(count(|effect| matches!(effect, Effect::Gathered { .. })), 5);
+    assert_eq!(count(|effect| effect == Effect::Undescribed), 68);
 }

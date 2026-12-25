@@ -4,7 +4,10 @@
 use alloc::{collections::BTreeSet, vec, vec::Vec};
 
 use ltvm::{Block, BlockId, Exit, Immediate, Inst, Reason, Target, Value};
-use ltvm_asm::{BodyId, Command, Effect, End, Int, Op, Operand, When, arithmetic, cell, tuple};
+use ltvm_asm::{
+    BodyId, Command, Effect, End, Int, Op, Operand, Register, When, arithmetic, cell, control,
+    tuple,
+};
 
 use crate::{
     contract::{Contract, Halt},
@@ -261,6 +264,15 @@ impl<'p, 'a> Path<'p, 'a> {
                 let (takes, gives) = (takes.count_in(operands), gives.count_in(operands));
                 self.inst(command, takes, gives)?;
             }
+            Effect::Gathered { under, gives } => {
+                let undescribed = Halt::Stop(Reason::UndescribedInstruction(command.op));
+                let count = self.state.stack.slots().last().copied();
+                let count = count.and_then(|count| self.constant(count));
+                let count = count.and_then(|(count, _)| usize::try_from(count).ok());
+                let is_second = operands.first() == Some(&Operand::Number(Int::from(255)));
+                let count = count.filter(|_| !is_second).ok_or(undescribed)?;
+                self.inst(command, 1 + count + usize::from(under), usize::from(gives))?;
+            }
             Effect::Either { takes, yes, no } => {
                 let inst = self.take(command, usize::from(takes))?;
                 return Ok(Some(Exit::Either {
@@ -342,6 +354,22 @@ impl<'p, 'a> Path<'p, 'a> {
             [Immediate::Number(number)] if pushes.contains(&inst.op) => {
                 Some((number.to_i64()?, Some(place)))
             }
+            _ => None,
+        }
+    }
+
+    /// The register that the value was read from in this block.
+    pub(crate) fn register_of_value(&self, slot: Slot) -> Option<Register> {
+        let Slot::Value(value) = slot else {
+            return None;
+        };
+        let inst = self
+            .insts
+            .iter()
+            .rev()
+            .find(|inst| inst.results == [value])?;
+        match inst.immediates.as_slice() {
+            [Immediate::Register(register)] if inst.op == control::PUSHCTR => Some(*register),
             _ => None,
         }
     }

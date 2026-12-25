@@ -88,7 +88,7 @@
 //! leaves, and it is left even if nothing was changed.
 
 use crate::{
-    effect::{Control, Effect},
+    effect::{Control, Effect, Saving},
     layout::{Layout::Cell, number},
 };
 
@@ -449,7 +449,8 @@ ops! {
 
     /// By a signed number, finds code and jumps to it. If there is none, goes
     /// on.
-    DICTIGETJMP = 0xF4A0, 16, "dictigetjmp", [];
+    DICTIGETJMP = 0xF4A0, 16, "dictigetjmp", [],
+        does Effect::Control(Control::FindMethod(Saving::Lost));
     /// By an unsigned number, finds code and jumps to it. If there is none,
     /// goes on.
     DICTUGETJMP = 0xF4A1, 16, "dictugetjmp", [];
@@ -461,7 +462,7 @@ ops! {
     /// By a signed number, finds code and jumps to it. If there is none, leaves
     /// the key and goes on.
     DICTIGETJMPZ = 0xF4BC, 16, "dictigetjmpz", [],
-        does Effect::Control(Control::FindMethod);
+        does Effect::Control(Control::FindMethod(Saving::Kept));
     /// By an unsigned number, finds code and jumps to it. If there is none,
     /// leaves the key and goes on.
     DICTUGETJMPZ = 0xF4BD, 16, "dictugetjmpz", [];

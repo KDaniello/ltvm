@@ -49,6 +49,10 @@ pub enum Effect {
     Fixed { takes: u8, gives: u8 },
     /// The same, but one of the numbers is an operand.
     Counted { takes: Amount, gives: Amount },
+    /// Takes a number from the top, so many values under it, and `under` more
+    /// that lie deeper. An operand of 255 stands for a second number, which is
+    /// taken first.
+    Gathered { under: u8, gives: u8 },
     /// Takes so many values. Then puts either `yes` new ones and `-1` above
     /// them, or `no` new ones and `0`.
     Either { takes: u8, yes: u8, no: u8 },
@@ -90,8 +94,8 @@ pub enum Control {
     /// Pushes a dictionary. It may be the method table.
     PushDictionary,
     /// Jumps to the method whose number is taken from under the table. If
-    /// there is none, puts the number back and goes on.
-    FindMethod,
+    /// there is none, goes on and may put the number back.
+    FindMethod(Saving),
     PushCode(Source),
     PushRegister,
     PopRegister,
@@ -194,7 +198,8 @@ pub enum Leaving {
     ByAlt,
 }
 
-/// Whether the old value of a register is kept for the return.
+/// Whether the old value of a register is kept for the return, or a number that
+/// has led nowhere is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Saving {
     Kept,
@@ -231,43 +236,16 @@ impl Effect {
     /// Whether the operands it speaks of are there and the steps stay on the
     /// stack.
     pub(crate) const fn fits(self, layout: &[Layout]) -> bool {
-        let mut moves = match self {
-            Self::Moves(moves) => moves,
-            Self::Counted { takes, gives } => {
-                return takes.is_count(layout) && gives.is_count(layout);
-            }
-            Self::Control(control) => return control.fits(layout),
-            Self::Fixed { .. } | Self::Either { .. } | Self::Nulls { .. } | Self::Undescribed => {
-                return true;
-            }
-        };
-        let mut copies = 0;
-        while let Some((step, after)) = moves.split_first() {
-            let is_last = after.is_empty();
-            let fits = match *step {
-                Move::Swap(one, other) => {
-                    one.is_place(layout, copies) && other.is_place(layout, copies)
-                }
-                Move::Copy(place) => {
-                    copies += 1;
-                    place.is_place(layout, copies - 1)
-                }
-                Move::Repeat { count, place } => {
-                    is_last && count.is_count(layout) && place.is_place(layout, copies)
-                }
-                Move::Drop { count, under } | Move::Reverse { count, under } => {
-                    is_last && count.is_count(layout) && under.is_count(layout)
-                }
-                Move::Rotate { lower, upper } => {
-                    is_last && lower.is_count(layout) && upper.is_count(layout)
-                }
-            };
-            if !fits {
-                return false;
-            }
-            moves = after;
+        match self {
+            Self::Moves(moves) => stay_on_stack(moves, layout),
+            Self::Counted { takes, gives } => takes.is_count(layout) && gives.is_count(layout),
+            Self::Control(control) => control.fits(layout),
+            Self::Fixed { .. }
+            | Self::Gathered { .. }
+            | Self::Either { .. }
+            | Self::Nulls { .. }
+            | Self::Undescribed => true,
         }
-        true
     }
 }
 
@@ -298,7 +276,7 @@ impl Control {
             Self::Go(_, Way::Return | Way::ReturnAlt)
             | Self::ReturnEither
             | Self::Try
-            | Self::FindMethod
+            | Self::FindMethod(_)
             | Self::SameAlt(_)
             | Self::ExchangeReturns
             | Self::AtExit
@@ -402,6 +380,10 @@ pub(crate) const fn nulls(count: u8, when: When, under: u8) -> Effect {
     Effect::Nulls { count, when, under }
 }
 
+pub(crate) const fn gathered(under: u8, gives: u8) -> Effect {
+    Effect::Gathered { under, gives }
+}
+
 pub(crate) const fn counted(takes: Amount, gives: Amount) -> Effect {
     Effect::Counted { takes, gives }
 }
@@ -441,6 +423,37 @@ pub(crate) const fn rotate(lower: Amount, upper: Amount) -> Move {
 
 pub(crate) const fn reverse(count: Amount, under: Amount) -> Move {
     Move::Reverse { count, under }
+}
+
+const fn stay_on_stack(steps: &[Move], layout: &[Layout]) -> bool {
+    let mut moves = steps;
+    let mut copies = 0;
+    while let Some((step, after)) = moves.split_first() {
+        let is_last = after.is_empty();
+        let fits = match *step {
+            Move::Swap(one, other) => {
+                one.is_place(layout, copies) && other.is_place(layout, copies)
+            }
+            Move::Copy(place) => {
+                copies += 1;
+                place.is_place(layout, copies - 1)
+            }
+            Move::Repeat { count, place } => {
+                is_last && count.is_count(layout) && place.is_place(layout, copies)
+            }
+            Move::Drop { count, under } | Move::Reverse { count, under } => {
+                is_last && count.is_count(layout) && under.is_count(layout)
+            }
+            Move::Rotate { lower, upper } => {
+                is_last && lower.is_count(layout) && upper.is_count(layout)
+            }
+        };
+        if !fits {
+            return false;
+        }
+        moves = after;
+    }
+    true
 }
 
 const fn operand(layout: &[Layout], index: u8) -> Option<Layout> {

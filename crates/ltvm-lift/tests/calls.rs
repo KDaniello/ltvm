@@ -115,17 +115,18 @@ b0():
 }
 
 #[test]
-fn a_method_that_calls_itself_is_not_followed() {
+fn a_method_that_calls_itself_is_a_method_like_any_other() {
     // 0: DUP IF:<{ DEC 0 CALLDICT }>
     let expected = "\
 fn f0 = method 0 {
 b0(v0):
-    if v0 then b1() else b2()
+    if v0 then b1() else b2(v0)
 b1():
     v1 = dec v0
-    unknown jump with v1
-b2():
-    return v0
+    v2 = calldict v1, f1
+    jump b2(v2)
+b2(v3):
+    return v3
 }
 ";
     let contract =
@@ -134,18 +135,26 @@ b2():
 }
 
 #[test]
-fn a_method_that_changes_the_other_return_is_not_followed() {
+fn nothing_is_known_after_a_method_that_changes_the_other_return() {
     // 0: 1 CALLDICT INC
     // 1: SAMEALT
     let expected = "\
 fn f0 = method 0 {
 b0():
-    unknown jump
+    v0 = pushctr c3
+    v1 = pushint_4 1
+    run v0 with v1 then f3
 }
 
 fn f1 = method 1 {
 b0():
     return
+}
+
+fn f2 {
+b0(v0):
+    v1 = inc v0
+    return v1
 }
 ";
     let contract = "b5ee9c72410106010023000114ff00f4a413f4bcf2c80b010202d2020301012004010120050006f001a40004edfa8a0d7027";
@@ -153,13 +162,15 @@ b0():
 }
 
 #[test]
-fn a_method_that_gives_now_more_now_less_is_not_followed() {
+fn nothing_is_known_after_a_method_that_gives_now_more_now_less() {
     // 0: 1 CALLDICT INC
     // 1: IFJMP:<{ 1 INT }>
     let expected = "\
 fn f0 = method 0 {
 b0():
-    unknown jump
+    v0 = pushctr c3
+    v1 = pushint_4 1
+    run v0 with v1 then f3
 }
 
 fn f1 = method 1 {
@@ -170,6 +181,12 @@ b1():
     return v1
 b2():
     return
+}
+
+fn f2 {
+b0(v0):
+    v1 = inc v0
+    return v1
 }
 ";
     let contract = "b5ee9c72410106010024000114ff00f4a413f4bcf2c80b010202d2020301012004010120050006f001a400069171e0d6a0678a";

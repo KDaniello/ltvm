@@ -38,7 +38,7 @@ use alloc::vec::Vec;
 
 use ltvm_asm::Op;
 
-use crate::inst::Inst;
+use crate::{inst::Inst, module::FunctionId};
 
 /// Code without forks, entered only at its start.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -110,11 +110,21 @@ pub enum Exit {
         no: Target,
     },
     /// Goes to the function with this method number and never comes back. It
-    /// gets the values, and what lies under them on the stack. If there is no such method, goes to `missing`.
+    /// gets the values, and what lies under them on the stack. If there is no
+    /// such method, goes to `missing`.
     Method {
         number: Value,
         values: Vec<Value>,
         missing: Target,
+    },
+    /// Runs code that is only a value here, such as code that has come in a
+    /// message. It gets the values and what lies under them on the stack, and may
+    /// leave anything there. Then the function `then` goes on with that. Without
+    /// it the code itself returns to the caller.
+    Run {
+        code: Value,
+        values: Vec<Value>,
+        then: Option<FunctionId>,
     },
     /// The last instruction calls a function that never comes back.
     Unreachable,
@@ -190,6 +200,7 @@ impl Block {
             | Exit::ReturnOnly(_)
             | Exit::ReturnAlt(_)
             | Exit::Throw { .. }
+            | Exit::Run { .. }
             | Exit::Unknown { .. } => [None, None],
         };
         let handler = self.handler.as_ref().map(|target| (target, Made::Last));
@@ -214,6 +225,7 @@ impl Block {
             | Exit::ReturnOnly(_)
             | Exit::ReturnAlt(_)
             | Exit::Throw { .. }
+            | Exit::Run { .. }
             | Exit::Unknown { .. } => [None, None],
         };
         let handler = self.handler.as_mut().map(|target| (target, Made::Last));
@@ -258,6 +270,7 @@ impl Exit {
             Self::Method { number, values, .. } => {
                 values.iter().copied().chain([*number]).collect()
             }
+            Self::Run { code, values, .. } => values.iter().copied().chain([*code]).collect(),
         }
     }
 
@@ -280,6 +293,7 @@ impl Exit {
             Self::Repeat { count, .. } => [count].into(),
             Self::Either { inst, .. } => inst.args.iter_mut().collect(),
             Self::Method { number, values, .. } => values.iter_mut().chain([number]).collect(),
+            Self::Run { code, values, .. } => values.iter_mut().chain([code]).collect(),
         }
     }
 }

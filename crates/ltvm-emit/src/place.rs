@@ -409,6 +409,16 @@ impl<'a> Placer<'a> {
                 values,
                 missing,
             } => self.enter_method(path, *number, values, missing),
+            Exit::Run { code, values, then } => {
+                let wanted: Vec<Value> = values.iter().copied().chain([*code]).collect();
+                self.leave_all(path, &wanted)?;
+                if let Some(then) = then {
+                    path.steps.push(plain(control::EXECUTE));
+                    path.steps.push(Step::Push(Code::Function(*then)));
+                }
+                path.steps.push(plain(control::JMPX));
+                Ok(Leave::Never)
+            }
             Exit::Unknown { .. } => Err(Error::UnknownCode {
                 function: self.id,
                 block: path.block,

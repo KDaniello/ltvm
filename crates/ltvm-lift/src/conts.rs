@@ -22,6 +22,7 @@ use crate::draft::Below;
 pub(crate) const C0: usize = 0;
 pub(crate) const C1: usize = 1;
 pub(crate) const C2: usize = 2;
+pub(crate) const C3: usize = 3;
 
 /// The place of a continuation in [`Conts`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

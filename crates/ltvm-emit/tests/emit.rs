@@ -237,6 +237,14 @@ fn a_loop_goes_on_after_a_caught_error() {
 }
 
 #[test]
+fn code_that_is_a_value_is_run_and_the_rest_goes_on() {
+    // INC SWAP BLESS EXECUTE ADD
+    let written = written("a401ed1ed8a0");
+    let expected = "inc, swap, bless, execute, pushcont_short {add}, jmpx";
+    assert_eq!(written, expected);
+}
+
+#[test]
 fn loops_say_the_same_when_they_are_lifted_again() {
     for hex in [
         // WHILE:<{ DUP 0 GTINT }>DO<{ DEC }>

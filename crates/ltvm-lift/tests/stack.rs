@@ -7,7 +7,7 @@ use ltvm_lift::lift;
 
 /// The bytecode, how many values it takes, and what is on the stack after it.
 /// The values are numbered from the deepest one. It was seen on the TON machine.
-const SHUFFLES: [(&str, u32, &[u32]); 39] = [
+const SHUFFLES: [(&str, u32, &[u32]); 42] = [
     ("22", 3, &[0, 1, 2, 0]),              // push
     ("5602", 3, &[0, 1, 2, 0]),            // push_long
     ("20", 1, &[0, 0]),                    // dup
@@ -47,6 +47,9 @@ const SHUFFLES: [(&str, u32, &[u32]); 39] = [
     ("5512", 5, &[2, 3, 4, 0, 1]),         // blkswap
     ("5e12", 5, &[2, 1, 0, 3, 4]),         // reverse
     ("00", 0, &[]),                        // nop
+    ("fe00", 0, &[]),                      // dumpstk
+    ("fe21", 0, &[]),                      // dump
+    ("fe14", 0, &[]),                      // strdump
 ];
 
 /// The only block of a contract of one cell.
@@ -157,7 +160,7 @@ b0():
 
 #[test]
 fn lifting_stops_where_a_register_with_code_is_written() {
-    for register in 0..=3 {
+    for register in 0..=2 {
         // popctr, inc
         let stopped = "\
 fn f0 {
@@ -168,4 +171,19 @@ b0():
 ";
         assert_eq!(text(&format!("6ded5{register}a4")), stopped);
     }
+}
+
+#[test]
+fn a_value_can_be_put_where_the_methods_are_found() {
+    // pushnull, popctr c3, inc
+    let lost = "\
+fn f0 {
+b0(v0):
+    v1 = pushnull
+    popctr v1, c3
+    v2 = inc v0
+    return v2
+}
+";
+    assert_eq!(text("6ded53a4"), lost);
 }

@@ -229,7 +229,12 @@ impl Shaper<'_> {
         let Some(Step::Command(command)) = last else {
             return false;
         };
-        command.op == control::RETALT || command.op == ltvm_asm::dictionary::DICTIGETJMPZ
+        [
+            control::RETALT,
+            control::JMPX,
+            ltvm_asm::dictionary::DICTIGETJMPZ,
+        ]
+        .contains(&command.op)
     }
 
     fn write_block(&mut self, id: BlockId) -> Piece {

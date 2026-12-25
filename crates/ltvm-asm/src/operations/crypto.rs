@@ -53,7 +53,7 @@
 //! `BLS_FASTAGGREGATEVERIFY` checks many keys under one message,
 //! `BLS_AGGREGATEVERIFY` many keys, each with its own.
 
-use crate::layout::number;
+use crate::{effect::gathered, layout::number};
 
 ops! {
     /// The hash of a cell.
@@ -66,14 +66,18 @@ ops! {
     SHA256U = 0xF902, 16, "sha256u", [], 1 -> 1;
     /// Hashes slices and builders joined from the deepest up. How many is on
     /// top. The operand names the hash; 255 takes the name from the stack.
-    HASHEXT = 0xF904, 16, "hashext", [number(8)], since 4;
+    HASHEXT = 0xF904, 16, "hashext", [number(8)],
+        does gathered(0, 1), since 4;
     /// The same, joined from the top down.
-    HASHEXTR = 0xF905, 16, "hashextr", [number(8)], since 4;
+    HASHEXTR = 0xF905, 16, "hashextr", [number(8)],
+        does gathered(0, 1), since 4;
     /// Like `HASHEXT`, but appends the hash to a builder that lies under the
     /// values.
-    HASHEXTA = 0xF906, 16, "hashexta", [number(8)], since 4;
+    HASHEXTA = 0xF906, 16, "hashexta", [number(8)],
+        does gathered(1, 1), since 4;
     /// Like `HASHEXTA`, joined from the top down.
-    HASHEXTAR = 0xF907, 16, "hashextar", [number(8)], since 4;
+    HASHEXTAR = 0xF907, 16, "hashextar", [number(8)],
+        does gathered(1, 1), since 4;
 
     /// Checks an Ed25519 signature of a 256-bit number. The key is on top, the
     /// signature under it.

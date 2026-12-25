@@ -309,7 +309,8 @@ fn read_text<'a>(slice: &mut Slice<'a>) -> Option<Slice<'a>> {
 fn find_methods(pieces: &mut Pieces<'_>, body: &Body) -> Option<Table> {
     let push = body.commands.windows(2).find_map(|pair| match pair {
         [push, jump]
-            if push.op == dictionary::DICTPUSHCONST && jump.op == dictionary::DICTIGETJMPZ =>
+            if push.op == dictionary::DICTPUSHCONST
+                && [dictionary::DICTIGETJMPZ, dictionary::DICTIGETJMP].contains(&jump.op) =>
         {
             Some(push)
         }

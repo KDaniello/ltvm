@@ -12,8 +12,10 @@ mod draft;
 mod keep;
 mod lift;
 mod path;
+mod run;
 mod stack;
 mod steer;
 mod tidy;
+mod unused;
 
 pub use lift::lift;

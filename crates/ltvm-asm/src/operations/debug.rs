@@ -1,6 +1,7 @@
 //! Help for the author of a contract: printing values and the stack.
 //!
-//! These instructions cost gas and leave the stack as it was.
+//! These instructions cost gas and leave the stack as it was. Those that look at
+//! it name places, not values, so they are not kept when the code is lifted.
 //!
 //! | Work                     | Instructions                                        |
 //! |--------------------------|-----------------------------------------------------|
@@ -14,15 +15,21 @@
 //! `EXTCALL` stands in the TON specification, but the machine does not know
 //! it: its code fails with exit code 6.
 
-use crate::layout::{Layout::Text, number, stack};
+use crate::{
+    effect::Effect::Moves,
+    layout::{Layout::Text, number, stack},
+};
 
 ops! {
     /// Prints the whole stack.
-    DUMPSTK = 0xFE00, 16, "dumpstk", [];
+    DUMPSTK = 0xFE00, 16, "dumpstk", [],
+        does Moves(&[]);
     /// Prints a value by its place.
-    DUMP = 0xFE2, 12, "dump", [stack(4)];
+    DUMP = 0xFE2, 12, "dump", [stack(4)],
+        does Moves(&[]);
     /// Prints the slice on top as text, if it has whole bytes.
-    STRDUMP = 0xFE14, 16, "strdump", [];
+    STRDUMP = 0xFE14, 16, "strdump", [],
+        does Moves(&[]);
     /// Prints a text written into the code, of up to 16 bytes.
     DEBUGSTR = 0xFEF, 12, "debugstr", [Text], 0 -> 0;
 

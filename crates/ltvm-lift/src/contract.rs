@@ -6,7 +6,7 @@ use alloc::{
 };
 
 use ltvm::{Block, Exit, Function, FunctionId, MethodId, Reason};
-use ltvm_asm::{BodyId, Code, Command, Control, Effect, Int, Methods, Operand, context};
+use ltvm_asm::{BodyId, Code, Command, Control, Effect, End, Int, Methods, Operand, context};
 
 use crate::{
     cells::Cells,
@@ -16,10 +16,10 @@ use crate::{
 };
 
 /// How many places on the stack may be looked at for one function, and for all
-/// of them. It stops code made to lead to endless places. The largest contract
-/// tried takes 15 479 in all.
-const FUNCTION_WORK_MAX: usize = 1 << 18;
-const WORK_MAX: usize = 1 << 21;
+/// of them. It stops code made to lead to endless places. Of 258 contracts from
+/// the network, eight have a function that needs more.
+const FUNCTION_WORK_MAX: usize = 1 << 19;
+const WORK_MAX: usize = 1 << 23;
 
 /// Why the lifting of a block does not go on.
 pub(crate) enum Halt {
@@ -33,7 +33,9 @@ pub(crate) enum Halt {
 /// A function before it is lifted.
 #[derive(Clone, Copy)]
 pub(crate) struct Source {
-    pub(crate) start: BodyId,
+    pub(crate) at: ContId,
+    /// What stands in `c0` as it starts.
+    pub(crate) back: ContId,
     pub(crate) method: Option<MethodId>,
 }
 
@@ -42,13 +44,25 @@ pub(crate) struct Lifted {
     /// None if it does not always come back with equally many values, and with
     /// the registers as they were.
     pub(crate) signature: Option<Signature>,
+    /// What it would be if the ways that are not understood did the same as the
+    /// others.
+    pub(crate) guess: Option<Signature>,
     /// The registers with code that it changes on some way, maybe one that ends
     /// with an error.
+    pub(crate) changed: BTreeSet<usize>,
+    /// The functions of which something was assumed when it was lifted.
+    pub(crate) relies_on: BTreeSet<FunctionId>,
+}
+
+/// What a call of a function has to know before the function is lifted.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub(crate) struct Assumed {
+    pub(crate) signature: Option<Signature>,
     pub(crate) changed: BTreeSet<usize>,
 }
 
 /// How many values a function takes and gives.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Signature {
     pub(crate) takes: usize,
     /// None if it never comes back.
@@ -63,10 +77,13 @@ pub(crate) struct Contract<'a> {
     /// The entry, then the methods, then code that became a value.
     pub(crate) sources: Vec<Source>,
     pub(crate) lifted: BTreeMap<FunctionId, Lifted>,
-    /// Functions that call themselves, maybe through others.
-    pub(crate) recursive: BTreeSet<FunctionId>,
+    /// What is assumed of functions that call themselves, maybe through others,
+    /// until they are lifted.
+    pub(crate) assumed_of: BTreeMap<FunctionId, Assumed>,
+    /// The functions of which something was assumed while this one is lifted.
+    pub(crate) relies_on: BTreeSet<FunctionId>,
     numbers: BTreeMap<MethodId, FunctionId>,
-    values: BTreeMap<BodyId, FunctionId>,
+    values: BTreeMap<(ContId, ContId), FunctionId>,
     /// What stands in `c3` where the entry goes to a method.
     dispatcher: Option<ContId>,
     /// What was thought to stand there when the first method was lifted.
@@ -77,18 +94,20 @@ pub(crate) struct Contract<'a> {
 
 impl<'a> Contract<'a> {
     pub(crate) fn new(code: &'a Code) -> Self {
-        let entry = Source {
-            start: code.entry,
-            method: None,
+        let mut conts = Conts::default();
+        let back = conts.plain(Kind::Return);
+        let mut source = |body: BodyId, method| Source {
+            at: conts.plain(Kind::Code { body, at: 0 }),
+            back,
+            method,
         };
         let methods = match &code.methods {
             Methods::Found { methods, .. } => methods.as_slice(),
             Methods::Absent | Methods::Unknown => &[],
         };
-        let methods = methods.iter().map(|method| Source {
-            start: method.body,
-            method: Some(method.number),
-        });
+        let entry = source(code.entry, None);
+        let methods = methods.iter();
+        let methods = methods.map(|method| source(method.body, Some(method.number)));
         let sources: Vec<Source> = [entry].into_iter().chain(methods).collect();
         let numbers = sources.iter().enumerate();
         let numbers =
@@ -97,10 +116,11 @@ impl<'a> Contract<'a> {
             numbers: numbers.collect(),
             code,
             cells: Cells::new(code),
-            conts: Conts::default(),
+            conts,
             sources,
             lifted: BTreeMap::new(),
-            recursive: BTreeSet::new(),
+            assumed_of: BTreeMap::new(),
+            relies_on: BTreeSet::new(),
             values: BTreeMap::new(),
             dispatcher: None,
             assumed: None,
@@ -125,12 +145,13 @@ impl<'a> Contract<'a> {
 
     pub(crate) fn start_function(&mut self) {
         self.function_work = FUNCTION_WORK_MAX;
+        self.relies_on.clear();
     }
 
     /// Forgets the functions, but not where the entry goes to the methods.
     pub(crate) fn start_again(&mut self) {
         self.lifted.clear();
-        self.recursive.clear();
+        self.assumed_of.clear();
         let methods = self.sources.iter().skip(1);
         let methods = methods.take_while(|source| source.method.is_some());
         self.sources.truncate(1 + methods.count());
@@ -140,16 +161,69 @@ impl<'a> Contract<'a> {
     }
 
     /// The function whose code this body is, when it is used as a value.
-    pub(crate) fn function_of(&mut self, start: BodyId) -> FunctionId {
+    pub(crate) fn function_of(&mut self, body: BodyId) -> FunctionId {
+        let at = self.conts.plain(Kind::Code { body, at: 0 });
+        let back = self.conts.plain(Kind::Return);
+        self.function_at(at, back)
+    }
+
+    /// The function that starts at some place and then goes on where `back`
+    /// tells.
+    pub(crate) fn function_at(&mut self, at: ContId, back: ContId) -> FunctionId {
         let next = FunctionId(self.sources.len());
-        let id = *self.values.entry(start).or_insert(next);
+        let id = *self.values.entry((at, back)).or_insert(next);
         if id == next {
-            self.sources.push(Source {
-                start,
-                method: None,
-            });
+            let method = None;
+            self.sources.push(Source { at, back, method });
         }
         id
+    }
+
+    /// The methods whose numbers stand in the calls of a function. They are
+    /// lifted before it, for each one that is missing makes it start again.
+    pub(crate) fn called_by(&self, id: FunctionId) -> Vec<FunctionId> {
+        let Kind::Code { body, .. } = self.conts.cont(self.source(id).at).kind else {
+            return Vec::new();
+        };
+        let mut left = [body].to_vec();
+        let mut seen = BTreeSet::new();
+        let mut called = Vec::new();
+        while let Some(id) = left.pop() {
+            let Some(body) = self.code.bodies.get(id.0).filter(|_| seen.insert(id.0)) else {
+                continue;
+            };
+            if let End::Next(next) = body.end {
+                left.push(next);
+            }
+            for command in &body.commands {
+                let calls = matches!(
+                    command.op.effect(),
+                    Effect::Control(
+                        Control::CallMethod | Control::JumpMethod | Control::PushMethod
+                    )
+                );
+                for operand in &command.operands {
+                    if let Operand::Code(inner) = operand {
+                        left.push(*inner);
+                    }
+                    if let Operand::Number(number) = operand
+                        && calls
+                        && let Some(number) = number.to_i64()
+                        && let Ok(number) = i32::try_from(number)
+                    {
+                        called.extend(self.numbers.get(&MethodId(number)));
+                    }
+                }
+            }
+        }
+        called
+    }
+
+    /// Whether `c3` holds the way to the methods wherever nothing else was put
+    /// there. Then a number and the code in `c3` run a method.
+    pub(crate) fn has_dispatcher(&mut self) -> bool {
+        let known = self.assume_dispatcher();
+        self.is_dispatcher(known)
     }
 
     /// Remembers what `c3` holds as the methods start. If the entry goes to
@@ -215,20 +289,39 @@ impl<'a> Contract<'a> {
         cont.saved == [None; 4]
             && pushes_table
             && push.op.effect() == Effect::Control(Control::PushDictionary)
-            && find.op.effect() == Effect::Control(Control::FindMethod)
+            && matches!(find.op.effect(), Effect::Control(Control::FindMethod(_)))
     }
 
     /// None if the function cannot be called: see [`Lifted::signature`].
-    pub(crate) fn signature(&self, id: FunctionId) -> Result<Option<Signature>, Halt> {
-        if self.recursive.contains(&id) {
-            return Ok(None);
+    pub(crate) fn signature(&mut self, id: FunctionId) -> Result<Option<Signature>, Halt> {
+        if let Some(lifted) = self.lifted.get(&id) {
+            self.relies_on.extend(&lifted.relies_on);
+            return Ok(lifted.signature);
         }
-        let lifted = self.lifted.get(&id).ok_or(Halt::Needs(id))?;
-        Ok(lifted.signature)
+        let assumed = self.assumed_of.get(&id).ok_or(Halt::Needs(id))?;
+        self.relies_on.insert(id);
+        Ok(assumed.signature)
+    }
+
+    /// The registers with code that the function may change.
+    pub(crate) fn changed_by(&self, id: FunctionId) -> BTreeSet<usize> {
+        let lifted = self.lifted.get(&id).map(|lifted| &lifted.changed);
+        let assumed = || self.assumed_of.get(&id).map(|assumed| &assumed.changed);
+        lifted.or_else(assumed).cloned().unwrap_or_default()
     }
 }
 
 impl Signature {
+    /// What the function does on those ways that are understood.
+    pub(crate) fn guess(blocks: &[Block]) -> Option<Self> {
+        let is_known =
+            |block: &&Block| !matches!(block.exit, Exit::Unknown { .. } | Exit::Run { .. });
+        let known: Vec<Block> = blocks.iter().filter(is_known).cloned().collect();
+        let takes = blocks.first()?.params.len();
+        let guess = Self::find(&known).filter(|guess| guess.gives.is_some())?;
+        Some(Self { takes, ..guess })
+    }
+
     /// None if the function does not always come back with equally many values.
     pub(crate) fn find(blocks: &[Block]) -> Option<Self> {
         let mut gives = None;
@@ -252,6 +345,7 @@ impl Signature {
                 | Exit::ReturnOnly(_)
                 | Exit::ReturnAlt(_)
                 | Exit::Method { .. }
+                | Exit::Run { .. }
                 | Exit::Unknown { .. } => return None,
             }
         }

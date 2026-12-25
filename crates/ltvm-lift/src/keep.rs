@@ -24,7 +24,7 @@
 use alloc::{collections::BTreeMap, vec, vec::Vec};
 
 use ltvm::{Exit, FunctionId, Immediate, Inst, Reason};
-use ltvm_asm::{Amount, Change, Command, Counts, Joint, Move, Op, Register, control};
+use ltvm_asm::{Amount, Change, Command, Counts, Joint, Move, Op, Operand, Register, control};
 
 use crate::{
     contract::Halt,
@@ -69,7 +69,11 @@ impl Path<'_, '_> {
     pub(crate) fn call_by_number(&mut self, id: FunctionId, op: Op) -> Result<Option<Exit>, Halt> {
         match self.contract.signature(id)? {
             Some(signature) if signature.leaves == Below::Caller => self.run_method(id, op),
-            Some(_) | None => Err(UNKNOWN_JUMP),
+            Some(_) | None => {
+                let number = self.contract.source(id).method;
+                let number = number.expect("only a method is found by a number").0;
+                self.run_by_number(number.into(), op).map(Some)
+            }
         }
     }
 
@@ -180,8 +184,11 @@ impl Path<'_, '_> {
                 self.write_registers(code, number_in(command))
             }
             Change::WriteRegister | Change::Join(_) => {
-                let [.., Slot::Code(under), Slot::Code(top)] = *self.state.stack.slots() else {
+                let [.., under, Slot::Code(top)] = *self.state.stack.slots() else {
                     return self.inst(command, 2, 1);
+                };
+                let Slot::Code(under) = under else {
+                    return self.write_data(change, command, top, under);
                 };
                 self.state.stack.take(2);
                 if let Change::Join(joint) = change {
@@ -194,6 +201,30 @@ impl Path<'_, '_> {
         let undescribed = Halt::Stop(Reason::UndescribedInstruction(command.op));
         let changed = changed.ok_or(undescribed)?;
         self.state.stack.push(Slot::Code(changed));
+        Ok(())
+    }
+
+    /// Writes data into code. The machine fails here if a register cannot hold
+    /// it, so it must be known where it comes from: the register itself.
+    fn write_data(
+        &mut self,
+        change: Change,
+        command: &Command,
+        code: ContId,
+        data: Slot,
+    ) -> Result<(), Halt> {
+        let undescribed = Halt::Stop(Reason::UndescribedInstruction(command.op));
+        let register = match command.operands.first() {
+            Some(Operand::Register(register)) if change == Change::WriteRegister => *register,
+            Some(_) | None => return self.inst(command, 2, 1),
+        };
+        let is_from_there = self.register_of_value(data) == Some(register);
+        if !is_from_there || !DATA.contains(&register.0) {
+            return Err(undescribed);
+        }
+        let code = self.keep_in(code, vec![], BTreeMap::from([(register.0, data)]));
+        self.state.stack.take(2);
+        self.state.stack.push(Slot::Code(code.ok_or(undescribed)?));
         Ok(())
     }
 

@@ -37,7 +37,7 @@
 //! puts null under the top value, `NULLROTR` under the two top values.
 
 use crate::{
-    effect::{FIRST, When, count, counted, nulls},
+    effect::{FIRST, When, count, counted, gathered, nulls},
     layout::number,
 };
 
@@ -46,7 +46,8 @@ ops! {
     TUPLE = 0x6F0, 12, "tuple", [number(4)],
         does counted(FIRST, count(1));
     /// The same. How many is taken from the stack.
-    TUPLEVAR = 0x6F80, 16, "tuplevar", [];
+    TUPLEVAR = 0x6F80, 16, "tuplevar", [],
+        does gathered(0, 1);
 
     /// Unpacks a tuple of exactly this length.
     UNTUPLE = 0x6F2, 12, "untuple", [number(4)],

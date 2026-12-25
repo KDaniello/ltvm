@@ -122,7 +122,7 @@ fn enclose(
     let loses_all = |block: &Block| {
         matches!(
             block.exit,
-            Exit::ReturnOnly(_) | Exit::ReturnAlt(_) | Exit::Method { .. }
+            Exit::ReturnOnly(_) | Exit::ReturnAlt(_) | Exit::Method { .. } | Exit::Run { .. }
         )
     };
     if function.blocks.iter().any(loses_all) {
@@ -155,7 +155,12 @@ fn is_caller_lost(blocks: &[Block], graph: &Graph) -> bool {
         }
     }
     let mut reached = seen.iter().filter_map(|id| blocks.get(id.0));
-    reached.any(|block| matches!(block.exit, Exit::Return(_) | Exit::ReturnAlt(_)))
+    reached.any(|block| {
+        matches!(
+            block.exit,
+            Exit::Return(_) | Exit::ReturnAlt(_) | Exit::Run { .. }
+        )
+    })
 }
 
 fn find_methods(functions: &[Function]) -> Result<Methods, Error> {
@@ -181,13 +186,19 @@ fn find_methods(functions: &[Function]) -> Result<Methods, Error> {
     })
 }
 
-/// Whether the function calls another one by its number.
+/// Whether the function calls another one by its number, or reads the code that
+/// finds it.
 fn calls(function: &Function) -> bool {
     let insts = function.blocks.iter().flat_map(|block| &block.body);
-    insts
-        .filter(|inst| inst.op != cell::PUSHCONT)
-        .flat_map(|inst| &inst.immediates)
-        .any(|immediate| matches!(immediate, Immediate::Function(_)))
+    let mut insts = insts.filter(|inst| inst.op != cell::PUSHCONT);
+    insts.any(|inst| {
+        let reads = inst.op == control::PUSHCTR;
+        inst.immediates.iter().any(|immediate| match immediate {
+            Immediate::Function(_) => true,
+            Immediate::Register(register) => reads && *register == Register(3),
+            Immediate::Number(_) | Immediate::Slice(_) | Immediate::Cell(_) => false,
+        })
+    })
 }
 
 /// Whether the function does nothing before it goes to a method. Then a call

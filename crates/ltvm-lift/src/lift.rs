@@ -31,24 +31,65 @@
 //! Nothing here fails. Where the code is not understood, the block ends with
 //! [`Exit::Unknown`](ltvm::Exit::Unknown), and all the other blocks stay.
 
-use alloc::{collections::BTreeSet, vec::Vec};
+use alloc::vec::Vec;
 
 use ltvm::{Block, BlockId, Coverage, Function, FunctionId, Module, Value};
 use ltvm_asm::{Code, Methods};
 
 use crate::{
-    contract::{Contract, Halt, Lifted, Signature},
+    contract::{Assumed, Contract, Halt, Lifted, Signature},
     conts::{Kind, Registers},
     draft::{Below, Draft, Reach, State},
     path::Path,
     stack::{Slot, Stack},
     tidy::tidy,
+    unused::drop_unused,
 };
 
 /// The function that every run of the contract starts with.
-const ENTRY: FunctionId = FunctionId(0);
+pub(crate) const ENTRY: FunctionId = FunctionId(0);
 /// As deep as one command can reach, a few times over.
 const PARAMS_MAX: usize = 1024;
+
+/// How many times a function that calls itself is lifted before it is given up.
+const TRIES_MAX: usize = 6;
+
+/// A function that is being lifted.
+struct Waiting {
+    id: FunctionId,
+    /// Those that it calls and that were not looked at yet.
+    called: Vec<FunctionId>,
+    tries: usize,
+}
+
+impl Waiting {
+    fn new(contract: &Contract<'_>, id: FunctionId) -> Self {
+        Self {
+            id,
+            called: contract.called_by(id),
+            tries: 0,
+        }
+    }
+
+    /// Tells what to assume next, if the function is not what was assumed of it.
+    /// Nothing known is always right to assume, for then no call relies on it.
+    /// That is where it ends after too many tries.
+    fn next_guess(&mut self, contract: &Contract<'_>, lifted: &Lifted) -> Option<Assumed> {
+        let assumed = contract.assumed_of.get(&self.id)?;
+        let is_true = assumed.signature.is_some()
+            && lifted.signature == assumed.signature
+            && lifted.changed == assumed.changed;
+        let is_guessed = lifted.guess.is_some() && self.tries < TRIES_MAX;
+        self.tries += 1;
+        if is_guessed && !is_true {
+            return Some(Assumed {
+                signature: lifted.guess,
+                changed: lifted.changed.clone(),
+            });
+        }
+        (!is_true && assumed.signature.is_some()).then(Assumed::default)
+    }
+}
 
 /// Names the values of every function: first the code that every run starts
 /// with, then the methods in the order of the table, then code that is only
@@ -62,11 +103,14 @@ pub fn lift(code: &Code) -> Module {
     };
     let mut contract = Contract::new(code);
     loop {
-        let mut next = ENTRY;
-        // Lifting a function may add new ones.
-        while next.0 < contract.sources.len() {
-            lift_with_called(&mut contract, next);
-            next.0 += 1;
+        // Lifting a function may add new ones, and may forget some that relied on
+        // a wrong guess.
+        while contract.lifted.len() < contract.sources.len() {
+            for next in (0..contract.sources.len()).map(FunctionId) {
+                if !contract.lifted.contains_key(&next) {
+                    lift_with_called(&mut contract, next);
+                }
+            }
         }
         // It is known better now what `c3` holds in the methods. That can turn
         // out only twice: to be some code, and to be unknown.
@@ -77,30 +121,53 @@ pub fn lift(code: &Code) -> Module {
     }
     let lifted = contract.lifted.into_values();
     Module {
-        functions: lifted.map(|lifted| lifted.function).collect(),
+        functions: drop_unused(lifted.map(|lifted| lifted.function).collect()),
         cells: contract.cells.finish(),
         coverage,
     }
 }
 
 /// Lifts a function and, before it, those that it calls.
+///
+/// A function that calls itself is lifted several times. First nothing is known
+/// of the call, and the ways without it tell how many values the function takes
+/// and gives. Then this is assumed of the call too. If the function turns out
+/// to be what was assumed, it is so for every depth of calls: the deepest one
+/// makes no more of them, and each of the others only relies on a deeper one.
 fn lift_with_called(contract: &mut Contract<'_>, id: FunctionId) {
-    let mut order: Vec<FunctionId> = [id].into();
-    let mut waiting = BTreeSet::from([id]);
-    while let Some(id) = order.last().copied() {
+    let mut order: Vec<Waiting> = [Waiting::new(contract, id)].into();
+    while let Some(Waiting { id, called, .. }) = order.last_mut() {
+        let id = *id;
         if contract.lifted.contains_key(&id) {
             order.pop();
-            waiting.remove(&id);
+            continue;
+        }
+        if let Some(called) = called.pop() {
+            let is_waiting = order.iter().any(|waiting| waiting.id == called);
+            if !is_waiting && !contract.lifted.contains_key(&called) {
+                order.push(Waiting::new(contract, called));
+            }
             continue;
         }
         match lift_function(contract, id) {
             Ok(lifted) => {
-                contract.lifted.insert(id, lifted);
+                let waiting = order.last_mut().expect("the function is there");
+                let Some(next) = waiting.next_guess(contract, &lifted) else {
+                    contract.lifted.insert(id, lifted);
+                    continue;
+                };
+                // All that relied on the old guess is lifted again.
+                contract
+                    .lifted
+                    .retain(|_, lifted| !lifted.relies_on.contains(&id));
+                let is_waiting = |id: &FunctionId| order.iter().any(|waiting| waiting.id == *id);
+                contract.assumed_of.retain(|id, _| is_waiting(id));
+                contract.assumed_of.insert(id, next);
             }
-            Err(called) if waiting.insert(called) => order.push(called),
-            Err(called) => {
-                contract.recursive.insert(called);
+            Err(called) if order.iter().any(|waiting| waiting.id == called) => {
+                contract.assumed_of.insert(called, Assumed::default());
             }
+            Err(called) => order.push(Waiting::new(contract, called)),
         }
     }
 }
@@ -118,14 +185,16 @@ fn lift_function(contract: &mut Contract<'_>, id: FunctionId) -> Result<Lifted, 
         match lift_blocks(contract, &mut draft, id, params) {
             Ok(blocks) => {
                 let blocks = tidy(blocks);
-                let signature = Signature::find(&blocks);
+                let is_kept = |_: &Signature| !draft.leaks;
                 return Ok(Lifted {
-                    signature: signature.filter(|_| !draft.leaks),
+                    signature: Signature::find(&blocks).filter(is_kept),
+                    guess: Signature::guess(&blocks).filter(is_kept),
                     function: Function {
                         method: source.method,
                         blocks,
                     },
                     changed: draft.changed,
+                    relies_on: contract.relies_on.clone(),
                 });
             }
             Err(Halt::Needs(called)) => return Err(called),
@@ -152,23 +221,19 @@ fn lift_blocks(
 
 fn first_state(contract: &mut Contract<'_>, id: FunctionId, params: usize) -> State {
     let source = contract.source(id);
-    let start = Kind::Code {
-        body: source.start,
-        at: 0,
-    };
     let c3 = if id == ENTRY {
         // The machine puts the whole contract there before it starts.
-        contract.conts.plain(start)
+        source.at
     } else if source.method.is_some() {
         contract.assume_dispatcher()
     } else {
         contract.conts.plain(Kind::Unknown)
     };
-    let kinds = [Kind::Return, Kind::ReturnAlt, Kind::Fail];
-    let [c0, c1, c2] = kinds.map(|kind| contract.conts.plain(kind));
+    let kinds = [Kind::ReturnAlt, Kind::Fail];
+    let [c1, c2] = kinds.map(|kind| contract.conts.plain(kind));
     State {
-        at: contract.conts.plain(start),
-        registers: Registers([c0, c1, c2, c3]),
+        at: source.at,
+        registers: Registers([source.back, c1, c2, c3]),
         stack: Stack::new((0..params).map(|_| Slot::Value(Value(0))).collect()),
         kept: Vec::new(),
         below: Below::Caller,

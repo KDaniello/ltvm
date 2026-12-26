@@ -27,38 +27,40 @@
 //! `SENDMSG` also returns the fee of the message. `SETLIBCODE` takes a library
 //! as a cell, `CHANGELIB` names it by its hash.
 
+use crate::value::{CELL, DICT, INT, SLICE, TUPLE};
+
 ops! {
     /// Sends a message given as a cell. The mode on top tells how.
-    SENDRAWMSG = 0xFB00, 16, "sendrawmsg", [], 2 -> 0;
+    SENDRAWMSG = 0xFB00, 16, "sendrawmsg", [], (CELL, INT) -> ();
     /// Sends a message and returns its fee. With 1024 added to the mode it
     /// only counts the fee.
-    SENDMSG = 0xFB08, 16, "sendmsg", [], 2 -> 1, since 4;
+    SENDMSG = 0xFB08, 16, "sendmsg", [], (CELL, INT) -> (INT), since 4;
 
     /// Reserves coins of the balance. The mode on top tells how the amount
     /// under it is counted.
-    RAWRESERVE = 0xFB02, 16, "rawreserve", [], 2 -> 0;
+    RAWRESERVE = 0xFB02, 16, "rawreserve", [], (INT, INT) -> ();
     /// The same with extra currencies: their dictionary or null lies between
     /// the amount and the mode.
-    RAWRESERVEX = 0xFB03, 16, "rawreservex", [], 3 -> 0;
+    RAWRESERVEX = 0xFB03, 16, "rawreservex", [], (INT, DICT, INT) -> ();
 
     /// Replaces the code of the contract. The new code works from the next run.
-    SETCODE = 0xFB04, 16, "setcode", [], 1 -> 0;
+    SETCODE = 0xFB04, 16, "setcode", [], (CELL) -> ();
 
     /// Adds or removes a library, given as a cell. The mode on top tells which.
-    SETLIBCODE = 0xFB06, 16, "setlibcode", [], 2 -> 0;
+    SETLIBCODE = 0xFB06, 16, "setlibcode", [], (CELL, INT) -> ();
     /// The same for a library named by its hash.
-    CHANGELIB = 0xFB07, 16, "changelib", [], 2 -> 0;
+    CHANGELIB = 0xFB07, 16, "changelib", [], (INT, INT) -> ();
 
     /// Takes an address apart into a tuple: its kind, then its fields.
-    PARSEMSGADDR = 0xFA42, 16, "parsemsgaddr", [], 1 -> 1;
+    PARSEMSGADDR = 0xFA42, 16, "parsemsgaddr", [], (SLICE) -> (TUPLE);
     /// The same, with `-1` over the tuple. A bad address gives only `0`.
-    PARSEMSGADDRQ = 0xFA43, 16, "parsemsgaddrq", [], 1 -> 1 or 0;
+    PARSEMSGADDRQ = 0xFA43, 16, "parsemsgaddrq", [], (SLICE) -> (TUPLE) or ();
     /// Splits an address into the workchain and 256 bits as a number.
-    REWRITESTDADDR = 0xFA44, 16, "rewritestdaddr", [], 1 -> 2;
+    REWRITESTDADDR = 0xFA44, 16, "rewritestdaddr", [], (SLICE) -> (INT, INT);
     /// The same, with `-1` over both. A bad address gives only `0`.
-    REWRITESTDADDRQ = 0xFA45, 16, "rewritestdaddrq", [], 1 -> 2 or 0;
+    REWRITESTDADDRQ = 0xFA45, 16, "rewritestdaddrq", [], (SLICE) -> (INT, INT) or ();
     /// Splits an address into the workchain and the rest as a slice.
-    REWRITEVARADDR = 0xFA46, 16, "rewritevaraddr", [], 1 -> 2;
+    REWRITEVARADDR = 0xFA46, 16, "rewritevaraddr", [], (SLICE) -> (INT, SLICE);
     /// The same, with `-1` over both. A bad address gives only `0`.
-    REWRITEVARADDRQ = 0xFA47, 16, "rewritevaraddrq", [], 1 -> 2 or 0;
+    REWRITEVARADDRQ = 0xFA47, 16, "rewritevaraddrq", [], (SLICE) -> (INT, SLICE) or ();
 }

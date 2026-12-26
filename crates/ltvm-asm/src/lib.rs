@@ -16,6 +16,7 @@ mod op;
 mod operand;
 mod operations;
 mod shuffle;
+mod value;
 
 pub use assemble::assemble;
 pub use code::{
@@ -23,7 +24,8 @@ pub use code::{
 };
 pub use disassemble::disassemble;
 pub use effect::{
-    Amount, Change, Control, Counts, Cycle, Effect, Joint, Leaving, Move, Saving, Source, Way, When,
+    Amount, Change, Control, Counts, Cycle, Effect, Joint, Leaving, Many, Move, Saving, Source,
+    Way, When,
 };
 pub use error::Error;
 pub use int::Int;
@@ -33,3 +35,4 @@ pub use operations::{
     all, arithmetic, cell, context, control, crypto, debug, dictionary, message, stack, tuple,
 };
 pub use shuffle::{reach, shuffle};
+pub use value::Type;

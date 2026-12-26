@@ -100,38 +100,39 @@ use crate::{
         Layout::{Cell, CodeRef},
         code, data, number,
     },
+    value::{ANY, BUILDER, CELL, DICT, INT, NULL, SLICE},
 };
 
 ops! {
     /// Pushes an empty builder.
-    NEWC = 0xC8, 8, "newc", [], 0 -> 1;
+    NEWC = 0xC8, 8, "newc", [], () -> (BUILDER);
     /// Makes a cell out of a builder.
-    ENDC = 0xC9, 8, "endc", [], 1 -> 1;
+    ENDC = 0xC9, 8, "endc", [], (BUILDER) -> (CELL);
     /// The same. If the number on top is not zero, the cell is exotic.
-    ENDXC = 0xCF23, 16, "endxc", [], 2 -> 1;
+    ENDXC = 0xCF23, 16, "endxc", [], (BUILDER, INT) -> (CELL);
 
     /// Stores a signed number of `n` bits. The builder is on top.
-    STI = 0xCA, 8, "sti", [number(8).plus(1)], 2 -> 1;
+    STI = 0xCA, 8, "sti", [number(8).plus(1)], (INT, BUILDER) -> (BUILDER);
     /// The same, but the number is on top.
-    STIR = 0xCF0A, 16, "stir", [number(8).plus(1)], 2 -> 1;
+    STIR = 0xCF0A, 16, "stir", [number(8).plus(1)], (BUILDER, INT) -> (BUILDER);
     /// Like `STI`, encoded longer.
-    STI_ALT = 0xCF08, 16, "sti_alt", [number(8).plus(1)], 2 -> 1;
+    STI_ALT = 0xCF08, 16, "sti_alt", [number(8).plus(1)], (INT, BUILDER) -> (BUILDER);
     /// Stores an unsigned number of `n` bits. The builder is on top.
-    STU = 0xCB, 8, "stu", [number(8).plus(1)], 2 -> 1;
+    STU = 0xCB, 8, "stu", [number(8).plus(1)], (INT, BUILDER) -> (BUILDER);
     /// The same, but the number is on top.
-    STUR = 0xCF0B, 16, "stur", [number(8).plus(1)], 2 -> 1;
+    STUR = 0xCF0B, 16, "stur", [number(8).plus(1)], (BUILDER, INT) -> (BUILDER);
     /// Like `STU`, encoded longer.
-    STU_ALT = 0xCF09, 16, "stu_alt", [number(8).plus(1)], 2 -> 1;
+    STU_ALT = 0xCF09, 16, "stu_alt", [number(8).plus(1)], (INT, BUILDER) -> (BUILDER);
     /// Stores a signed number. The count of bits is on top, the builder under
     /// it.
-    STIX = 0xCF00, 16, "stix", [], 3 -> 1;
+    STIX = 0xCF00, 16, "stix", [], (INT, BUILDER, INT) -> (BUILDER);
     /// The same, but the number lies over the builder.
-    STIXR = 0xCF02, 16, "stixr", [], 3 -> 1;
+    STIXR = 0xCF02, 16, "stixr", [], (BUILDER, INT, INT) -> (BUILDER);
     /// Stores an unsigned number. The count of bits is on top, the builder
     /// under it.
-    STUX = 0xCF01, 16, "stux", [], 3 -> 1;
+    STUX = 0xCF01, 16, "stux", [], (INT, BUILDER, INT) -> (BUILDER);
     /// The same, but the number lies over the builder.
-    STUXR = 0xCF03, 16, "stuxr", [], 3 -> 1;
+    STUXR = 0xCF03, 16, "stuxr", [], (BUILDER, INT, INT) -> (BUILDER);
 
     /// Quiet `STI`.
     STIQ = 0xCF0C, 16, "stiq", [number(8).plus(1)];
@@ -152,438 +153,442 @@ ops! {
 
     /// Stores a signed number in 4 bytes, the lowest first. The builder is on
     /// top.
-    STILE4 = 0xCF28, 16, "stile4", [], 2 -> 1;
+    STILE4 = 0xCF28, 16, "stile4", [], (INT, BUILDER) -> (BUILDER);
     /// Stores an unsigned number in 4 bytes, the lowest first. The builder is
     /// on top.
-    STULE4 = 0xCF29, 16, "stule4", [], 2 -> 1;
+    STULE4 = 0xCF29, 16, "stule4", [], (INT, BUILDER) -> (BUILDER);
     /// Stores a signed number in 8 bytes, the lowest first. The builder is on
     /// top.
-    STILE8 = 0xCF2A, 16, "stile8", [], 2 -> 1;
+    STILE8 = 0xCF2A, 16, "stile8", [], (INT, BUILDER) -> (BUILDER);
     /// Stores an unsigned number in 8 bytes, the lowest first. The builder is
     /// on top.
-    STULE8 = 0xCF2B, 16, "stule8", [], 2 -> 1;
+    STULE8 = 0xCF2B, 16, "stule8", [], (INT, BUILDER) -> (BUILDER);
 
     /// Stores coins: an unsigned number of up to 15 bytes, its length in bytes
     /// before it. The number is on top.
-    STGRAMS = 0xFA02, 16, "stgrams", [], 2 -> 1;
+    STGRAMS = 0xFA02, 16, "stgrams", [], (BUILDER, INT) -> (BUILDER);
     /// The same for a signed number.
-    STVARINT16 = 0xFA03, 16, "stvarint16", [], 2 -> 1;
+    STVARINT16 = 0xFA03, 16, "stvarint16", [], (BUILDER, INT) -> (BUILDER);
     /// Like `STGRAMS`, for a number of up to 31 bytes.
-    STVARUINT32 = 0xFA06, 16, "stvaruint32", [], 2 -> 1;
+    STVARUINT32 = 0xFA06, 16, "stvaruint32", [], (BUILDER, INT) -> (BUILDER);
     /// The same for a signed number.
-    STVARINT32 = 0xFA07, 16, "stvarint32", [], 2 -> 1;
+    STVARINT32 = 0xFA07, 16, "stvarint32", [], (BUILDER, INT) -> (BUILDER);
 
     /// Stores a cell as a reference. The builder is on top.
-    STREF = 0xCC, 8, "stref", [], 2 -> 1;
+    STREF = 0xCC, 8, "stref", [], (CELL, BUILDER) -> (BUILDER);
     /// The same, encoded longer.
-    STREF_ALT = 0xCF10, 16, "stref_alt", [], 2 -> 1;
+    STREF_ALT = 0xCF10, 16, "stref_alt", [], (CELL, BUILDER) -> (BUILDER);
     /// The same, but the cell is on top.
-    STREFR = 0xCF14, 16, "strefr", [], 2 -> 1;
+    STREFR = 0xCF14, 16, "strefr", [], (BUILDER, CELL) -> (BUILDER);
     /// Makes a cell out of a builder and stores it as a reference to the
     /// builder on top.
-    STBREF = 0xCF11, 16, "stbref", [], 2 -> 1;
+    STBREF = 0xCF11, 16, "stbref", [], (BUILDER, BUILDER) -> (BUILDER);
     /// The same, but the builder to store into is under the other.
-    STBREFR = 0xCF15, 16, "stbrefr", [], 2 -> 1;
+    STBREFR = 0xCF15, 16, "stbrefr", [], (BUILDER, BUILDER) -> (BUILDER);
     /// The same as `STBREFR`, encoded shorter.
-    ENDCST = 0xCD, 8, "endcst", [], 2 -> 1;
+    ENDCST = 0xCD, 8, "endcst", [], (BUILDER, BUILDER) -> (BUILDER);
     /// Stores a cell written into the code as a reference.
-    STREFCONST = 0xCF20, 16, "strefconst", [Cell], 1 -> 1;
+    STREFCONST = 0xCF20, 16, "strefconst", [Cell], (BUILDER) -> (BUILDER);
     /// Stores two cells written into the code as references.
-    STREF2CONST = 0xCF21, 16, "stref2const", [Cell, Cell], 1 -> 1;
+    STREF2CONST = 0xCF21, 16, "stref2const", [Cell, Cell], (BUILDER) -> (BUILDER);
 
     /// Stores all that a slice holds. The builder is on top.
-    STSLICE = 0xCE, 8, "stslice", [], 2 -> 1;
+    STSLICE = 0xCE, 8, "stslice", [], (SLICE, BUILDER) -> (BUILDER);
     /// The same, encoded longer.
-    STSLICE_ALT = 0xCF12, 16, "stslice_alt", [], 2 -> 1;
+    STSLICE_ALT = 0xCF12, 16, "stslice_alt", [], (SLICE, BUILDER) -> (BUILDER);
     /// The same, but the slice is on top.
-    STSLICER = 0xCF16, 16, "stslicer", [], 2 -> 1;
+    STSLICER = 0xCF16, 16, "stslicer", [], (BUILDER, SLICE) -> (BUILDER);
     /// Stores all that a builder holds into the builder on top.
-    STB = 0xCF13, 16, "stb", [], 2 -> 1;
+    STB = 0xCF13, 16, "stb", [], (BUILDER, BUILDER) -> (BUILDER);
     /// The same, but the builder to store into is under the other.
-    STBR = 0xCF17, 16, "stbr", [], 2 -> 1;
+    STBR = 0xCF17, 16, "stbr", [], (BUILDER, BUILDER) -> (BUILDER);
     /// Stores a slice written into the code, of up to 57 bits and three
     /// references.
-    STSLICECONST = 0x19F, 9, "stsliceconst", [data(3, 2).refs(number(2))], 1 -> 1;
+    STSLICECONST = 0x19F, 9, "stsliceconst", [data(3, 2).refs(number(2))], (BUILDER) -> (BUILDER);
 
     /// Quiet `STREF`.
-    STREFQ = 0xCF18, 16, "strefq", [], 2 -> 2 or 1;
+    STREFQ = 0xCF18, 16, "strefq", [], (CELL, BUILDER) -> (CELL, BUILDER) or (BUILDER);
     /// Quiet `STREFR`.
-    STREFRQ = 0xCF1C, 16, "strefrq", [], 2 -> 2 or 1;
+    STREFRQ = 0xCF1C, 16, "strefrq", [], (BUILDER, CELL) -> (BUILDER, CELL) or (BUILDER);
     /// Quiet `STBREF`.
-    STBREFQ = 0xCF19, 16, "stbrefq", [], 2 -> 2 or 1;
+    STBREFQ = 0xCF19, 16, "stbrefq", [], (BUILDER, BUILDER) -> (BUILDER, BUILDER) or (BUILDER);
     /// Quiet `STBREFR`.
-    STBREFRQ = 0xCF1D, 16, "stbrefrq", [], 2 -> 2 or 1;
+    STBREFRQ = 0xCF1D, 16, "stbrefrq", [], (BUILDER, BUILDER) -> (BUILDER, BUILDER) or (BUILDER);
     /// Quiet `STSLICE`.
-    STSLICEQ = 0xCF1A, 16, "stsliceq", [], 2 -> 2 or 1;
+    STSLICEQ = 0xCF1A, 16, "stsliceq", [], (SLICE, BUILDER) -> (SLICE, BUILDER) or (BUILDER);
     /// Quiet `STSLICER`.
-    STSLICERQ = 0xCF1E, 16, "stslicerq", [], 2 -> 2 or 1;
+    STSLICERQ = 0xCF1E, 16, "stslicerq", [], (BUILDER, SLICE) -> (BUILDER, SLICE) or (BUILDER);
     /// Quiet `STB`.
-    STBQ = 0xCF1B, 16, "stbq", [], 2 -> 2 or 1;
+    STBQ = 0xCF1B, 16, "stbq", [], (BUILDER, BUILDER) -> (BUILDER, BUILDER) or (BUILDER);
     /// Quiet `STBR`.
-    STBRQ = 0xCF1F, 16, "stbrq", [], 2 -> 2 or 1;
+    STBRQ = 0xCF1F, 16, "stbrq", [], (BUILDER, BUILDER) -> (BUILDER, BUILDER) or (BUILDER);
 
     /// Stores an address given as a slice, if it is a standard one: 267 bits.
     /// The builder is on top.
-    STSTDADDR = 0xFA52, 16, "ststdaddr", [], 2 -> 1, since 12;
+    STSTDADDR = 0xFA52, 16, "ststdaddr", [], (SLICE, BUILDER) -> (BUILDER), since 12;
     /// The same, but null can be given: it is stored as two zeros.
-    STOPTSTDADDR = 0xFA54, 16, "stoptstdaddr", [], 2 -> 1, since 12;
+    STOPTSTDADDR = 0xFA54, 16, "stoptstdaddr", [], (SLICE.or(NULL), BUILDER) -> (BUILDER), since 12;
     /// Quiet `STSTDADDR`. Any failure is `-1`.
-    STSTDADDRQ = 0xFA53, 16, "ststdaddrq", [], 2 -> 2 or 1, since 12;
+    STSTDADDRQ = 0xFA53, 16, "ststdaddrq", [],
+        (SLICE, BUILDER) -> (SLICE, BUILDER) or (BUILDER), since 12;
     /// Quiet `STOPTSTDADDR`. Any failure is `-1`.
-    STOPTSTDADDRQ = 0xFA55, 16, "stoptstdaddrq", [], 2 -> 2 or 1, since 12;
+    STOPTSTDADDRQ = 0xFA55, 16, "stoptstdaddrq", [],
+        (ANY, BUILDER) -> (ANY, BUILDER) or (BUILDER), since 12;
 
     /// Stores so many zeros. How many is on top, the builder under it.
-    STZEROES = 0xCF40, 16, "stzeroes", [], 2 -> 1;
+    STZEROES = 0xCF40, 16, "stzeroes", [], (BUILDER, INT) -> (BUILDER);
     /// Stores so many ones. How many is on top, the builder under it.
-    STONES = 0xCF41, 16, "stones", [], 2 -> 1;
+    STONES = 0xCF41, 16, "stones", [], (BUILDER, INT) -> (BUILDER);
     /// Stores the bit on top so many times. How many is under it, then the
     /// builder.
-    STSAME = 0xCF42, 16, "stsame", [], 3 -> 1;
+    STSAME = 0xCF42, 16, "stsame", [], (BUILDER, INT, INT) -> (BUILDER);
 
     /// Tells how many bits a builder holds.
-    BBITS = 0xCF31, 16, "bbits", [], 1 -> 1;
+    BBITS = 0xCF31, 16, "bbits", [], (BUILDER) -> (INT);
     /// Tells how many references a builder holds.
-    BREFS = 0xCF32, 16, "brefs", [], 1 -> 1;
+    BREFS = 0xCF32, 16, "brefs", [], (BUILDER) -> (INT);
     /// Tells both, the references on top.
-    BBITREFS = 0xCF33, 16, "bbitrefs", [], 1 -> 2;
+    BBITREFS = 0xCF33, 16, "bbitrefs", [], (BUILDER) -> (INT, INT);
     /// Tells the depth of the cell it would make.
-    BDEPTH = 0xCF30, 16, "bdepth", [], 1 -> 1;
+    BDEPTH = 0xCF30, 16, "bdepth", [], (BUILDER) -> (INT);
     /// Tells how many bits more it can hold.
-    BREMBITS = 0xCF35, 16, "brembits", [], 1 -> 1;
+    BREMBITS = 0xCF35, 16, "brembits", [], (BUILDER) -> (INT);
     /// Tells how many references more it can hold.
-    BREMREFS = 0xCF36, 16, "bremrefs", [], 1 -> 1;
+    BREMREFS = 0xCF36, 16, "bremrefs", [], (BUILDER) -> (INT);
     /// Tells both, the references on top.
-    BREMBITREFS = 0xCF37, 16, "brembitrefs", [], 1 -> 2;
+    BREMBITREFS = 0xCF37, 16, "brembitrefs", [], (BUILDER) -> (INT, INT);
 
     /// Fails with exit code 8 if a builder cannot hold `n` bits more.
-    BCHKBITS = 0xCF38, 16, "bchkbits", [number(8).plus(1)], 1 -> 0;
+    BCHKBITS = 0xCF38, 16, "bchkbits", [number(8).plus(1)], (BUILDER) -> ();
     /// The same. How many is on top.
-    BCHKBITS_VAR = 0xCF39, 16, "bchkbits_var", [], 2 -> 0;
+    BCHKBITS_VAR = 0xCF39, 16, "bchkbits_var", [], (BUILDER, INT) -> ();
     /// Fails with exit code 8 if a builder cannot hold so many references more.
     /// How many is on top.
-    BCHKREFS = 0xCF3A, 16, "bchkrefs", [], 2 -> 0;
+    BCHKREFS = 0xCF3A, 16, "bchkrefs", [], (BUILDER, INT) -> ();
     /// Checks both, the number of references on top.
-    BCHKBITREFS = 0xCF3B, 16, "bchkbitrefs", [], 3 -> 0;
+    BCHKBITREFS = 0xCF3B, 16, "bchkbitrefs", [], (BUILDER, INT, INT) -> ();
     /// Quiet `BCHKBITS`.
-    BCHKBITSQ = 0xCF3C, 16, "bchkbitsq", [number(8).plus(1)], 1 -> 1;
+    BCHKBITSQ = 0xCF3C, 16, "bchkbitsq", [number(8).plus(1)], (BUILDER) -> (INT);
     /// Quiet `BCHKBITS_VAR`.
-    BCHKBITSQ_VAR = 0xCF3D, 16, "bchkbitsq_var", [], 2 -> 1;
+    BCHKBITSQ_VAR = 0xCF3D, 16, "bchkbitsq_var", [], (BUILDER, INT) -> (INT);
     /// Quiet `BCHKREFS`.
-    BCHKREFSQ = 0xCF3E, 16, "bchkrefsq", [], 2 -> 1;
+    BCHKREFSQ = 0xCF3E, 16, "bchkrefsq", [], (BUILDER, INT) -> (INT);
     /// Quiet `BCHKBITREFS`.
-    BCHKBITREFSQ = 0xCF3F, 16, "bchkbitrefsq", [], 3 -> 1;
+    BCHKBITREFSQ = 0xCF3F, 16, "bchkbitrefsq", [], (BUILDER, INT, INT) -> (INT);
 
     /// Opens a builder as a slice.
-    BTOS = 0xCF50, 16, "btos", [], 1 -> 1, since 12;
+    BTOS = 0xCF50, 16, "btos", [], (BUILDER) -> (SLICE), since 12;
 
     /// Opens a cell as a slice.
-    CTOS = 0xD0, 8, "ctos", [], 1 -> 1;
+    CTOS = 0xD0, 8, "ctos", [], (CELL) -> (SLICE);
     /// The same for an exotic cell too. On top goes `-1` if it is exotic, `0`
     /// if not.
-    XCTOS = 0xD739, 16, "xctos", [], 1 -> 2;
+    XCTOS = 0xD739, 16, "xctos", [], (CELL) -> (SLICE, INT);
     /// Puts in place of a library cell the cell it stands for. An ordinary cell
     /// stays.
-    XLOAD = 0xD73A, 16, "xload", [], 1 -> 1;
+    XLOAD = 0xD73A, 16, "xload", [], (CELL) -> (CELL);
     /// The same, with `-1` on top. If it cannot be done, gives only `0`.
-    XLOADQ = 0xD73B, 16, "xloadq", [], 1 -> 1 or 0;
+    XLOADQ = 0xD73B, 16, "xloadq", [], (CELL) -> (CELL) or ();
     /// Drops a slice. Fails with exit code 9 if anything is left in it.
-    ENDS = 0xD1, 8, "ends", [], 1 -> 0;
+    ENDS = 0xD1, 8, "ends", [], (SLICE) -> ();
 
     /// Takes a signed number of `n` bits from a slice and puts the rest over
     /// it.
-    LDI = 0xD2, 8, "ldi", [number(8).plus(1)], 1 -> 2;
+    LDI = 0xD2, 8, "ldi", [number(8).plus(1)], (SLICE) -> (INT, SLICE);
     /// The same, encoded longer.
-    LDI_ALT = 0xD708, 16, "ldi_alt", [number(8).plus(1)], 1 -> 2;
+    LDI_ALT = 0xD708, 16, "ldi_alt", [number(8).plus(1)], (SLICE) -> (INT, SLICE);
     /// Reads a signed number of `n` bits from a slice and drops the slice.
-    PLDI = 0xD70A, 16, "pldi", [number(8).plus(1)], 1 -> 1;
+    PLDI = 0xD70A, 16, "pldi", [number(8).plus(1)], (SLICE) -> (INT);
     /// Takes an unsigned number of `n` bits from a slice and puts the rest over
     /// it.
-    LDU = 0xD3, 8, "ldu", [number(8).plus(1)], 1 -> 2;
+    LDU = 0xD3, 8, "ldu", [number(8).plus(1)], (SLICE) -> (INT, SLICE);
     /// The same, encoded longer.
-    LDU_ALT = 0xD709, 16, "ldu_alt", [number(8).plus(1)], 1 -> 2;
+    LDU_ALT = 0xD709, 16, "ldu_alt", [number(8).plus(1)], (SLICE) -> (INT, SLICE);
     /// Reads an unsigned number of `n` bits from a slice and drops the slice.
-    PLDU = 0xD70B, 16, "pldu", [number(8).plus(1)], 1 -> 1;
+    PLDU = 0xD70B, 16, "pldu", [number(8).plus(1)], (SLICE) -> (INT);
     /// Like `LDI`. The count of bits is on top of the slice.
-    LDIX = 0xD700, 16, "ldix", [], 2 -> 2;
+    LDIX = 0xD700, 16, "ldix", [], (SLICE, INT) -> (INT, SLICE);
     /// Like `PLDI`. The count of bits is on top of the slice.
-    PLDIX = 0xD702, 16, "pldix", [], 2 -> 1;
+    PLDIX = 0xD702, 16, "pldix", [], (SLICE, INT) -> (INT);
     /// Like `LDU`. The count of bits is on top of the slice.
-    LDUX = 0xD701, 16, "ldux", [], 2 -> 2;
+    LDUX = 0xD701, 16, "ldux", [], (SLICE, INT) -> (INT, SLICE);
     /// Like `PLDU`. The count of bits is on top of the slice.
-    PLDUX = 0xD703, 16, "pldux", [], 2 -> 1;
+    PLDUX = 0xD703, 16, "pldux", [], (SLICE, INT) -> (INT);
     /// Reads an unsigned number of `n` times 32 bits and puts it over the
     /// slice, which stays whole. Bits that are not there count as zeros.
-    PLDUZ = 0x1AE2, 13, "plduz", [number(3).plus(1)], 1 -> 2;
+    PLDUZ = 0x1AE2, 13, "plduz", [number(3).plus(1)], (SLICE) -> (SLICE, INT);
 
     /// Quiet `LDI`.
-    LDIQ = 0xD70C, 16, "ldiq", [number(8).plus(1)], 1 -> 2 or 1;
+    LDIQ = 0xD70C, 16, "ldiq", [number(8).plus(1)], (SLICE) -> (INT, SLICE) or (SLICE);
     /// Quiet `PLDI`.
-    PLDIQ = 0xD70E, 16, "pldiq", [number(8).plus(1)], 1 -> 1 or 0;
+    PLDIQ = 0xD70E, 16, "pldiq", [number(8).plus(1)], (SLICE) -> (INT) or ();
     /// Quiet `LDU`.
-    LDUQ = 0xD70D, 16, "lduq", [number(8).plus(1)], 1 -> 2 or 1;
+    LDUQ = 0xD70D, 16, "lduq", [number(8).plus(1)], (SLICE) -> (INT, SLICE) or (SLICE);
     /// Quiet `PLDU`.
-    PLDUQ = 0xD70F, 16, "plduq", [number(8).plus(1)], 1 -> 1 or 0;
+    PLDUQ = 0xD70F, 16, "plduq", [number(8).plus(1)], (SLICE) -> (INT) or ();
     /// Quiet `LDIX`.
-    LDIXQ = 0xD704, 16, "ldixq", [], 2 -> 2 or 1;
+    LDIXQ = 0xD704, 16, "ldixq", [], (SLICE, INT) -> (INT, SLICE) or (SLICE);
     /// Quiet `PLDIX`.
-    PLDIXQ = 0xD706, 16, "pldixq", [], 2 -> 1 or 0;
+    PLDIXQ = 0xD706, 16, "pldixq", [], (SLICE, INT) -> (INT) or ();
     /// Quiet `LDUX`.
-    LDUXQ = 0xD705, 16, "lduxq", [], 2 -> 2 or 1;
+    LDUXQ = 0xD705, 16, "lduxq", [], (SLICE, INT) -> (INT, SLICE) or (SLICE);
     /// Quiet `PLDUX`.
-    PLDUXQ = 0xD707, 16, "plduxq", [], 2 -> 1 or 0;
+    PLDUXQ = 0xD707, 16, "plduxq", [], (SLICE, INT) -> (INT) or ();
 
     /// Takes a signed number of 4 bytes, the lowest first, and puts the rest
     /// over it.
-    LDILE4 = 0xD750, 16, "ldile4", [], 1 -> 2;
+    LDILE4 = 0xD750, 16, "ldile4", [], (SLICE) -> (INT, SLICE);
     /// Reads a signed number of 4 bytes, the lowest first, and drops the slice.
-    PLDILE4 = 0xD754, 16, "pldile4", [], 1 -> 1;
+    PLDILE4 = 0xD754, 16, "pldile4", [], (SLICE) -> (INT);
     /// Takes an unsigned number of 4 bytes, the lowest first, and puts the rest
     /// over it.
-    LDULE4 = 0xD751, 16, "ldule4", [], 1 -> 2;
+    LDULE4 = 0xD751, 16, "ldule4", [], (SLICE) -> (INT, SLICE);
     /// Reads an unsigned number of 4 bytes, the lowest first, and drops the
     /// slice.
-    PLDULE4 = 0xD755, 16, "pldule4", [], 1 -> 1;
+    PLDULE4 = 0xD755, 16, "pldule4", [], (SLICE) -> (INT);
     /// Takes a signed number of 8 bytes, the lowest first, and puts the rest
     /// over it.
-    LDILE8 = 0xD752, 16, "ldile8", [], 1 -> 2;
+    LDILE8 = 0xD752, 16, "ldile8", [], (SLICE) -> (INT, SLICE);
     /// Reads a signed number of 8 bytes, the lowest first, and drops the slice.
-    PLDILE8 = 0xD756, 16, "pldile8", [], 1 -> 1;
+    PLDILE8 = 0xD756, 16, "pldile8", [], (SLICE) -> (INT);
     /// Takes an unsigned number of 8 bytes, the lowest first, and puts the rest
     /// over it.
-    LDULE8 = 0xD753, 16, "ldule8", [], 1 -> 2;
+    LDULE8 = 0xD753, 16, "ldule8", [], (SLICE) -> (INT, SLICE);
     /// Reads an unsigned number of 8 bytes, the lowest first, and drops the
     /// slice.
-    PLDULE8 = 0xD757, 16, "pldule8", [], 1 -> 1;
+    PLDULE8 = 0xD757, 16, "pldule8", [], (SLICE) -> (INT);
 
     /// Quiet `LDILE4`.
-    LDILE4Q = 0xD758, 16, "ldile4q", [], 1 -> 2 or 1;
+    LDILE4Q = 0xD758, 16, "ldile4q", [], (SLICE) -> (INT, SLICE) or (SLICE);
     /// Quiet `PLDILE4`.
-    PLDILE4Q = 0xD75C, 16, "pldile4q", [], 1 -> 1 or 0;
+    PLDILE4Q = 0xD75C, 16, "pldile4q", [], (SLICE) -> (INT) or ();
     /// Quiet `LDULE4`.
-    LDULE4Q = 0xD759, 16, "ldule4q", [], 1 -> 2 or 1;
+    LDULE4Q = 0xD759, 16, "ldule4q", [], (SLICE) -> (INT, SLICE) or (SLICE);
     /// Quiet `PLDULE4`.
-    PLDULE4Q = 0xD75D, 16, "pldule4q", [], 1 -> 1 or 0;
+    PLDULE4Q = 0xD75D, 16, "pldule4q", [], (SLICE) -> (INT) or ();
     /// Quiet `LDILE8`.
-    LDILE8Q = 0xD75A, 16, "ldile8q", [], 1 -> 2 or 1;
+    LDILE8Q = 0xD75A, 16, "ldile8q", [], (SLICE) -> (INT, SLICE) or (SLICE);
     /// Quiet `PLDILE8`.
-    PLDILE8Q = 0xD75E, 16, "pldile8q", [], 1 -> 1 or 0;
+    PLDILE8Q = 0xD75E, 16, "pldile8q", [], (SLICE) -> (INT) or ();
     /// Quiet `LDULE8`.
-    LDULE8Q = 0xD75B, 16, "ldule8q", [], 1 -> 2 or 1;
+    LDULE8Q = 0xD75B, 16, "ldule8q", [], (SLICE) -> (INT, SLICE) or (SLICE);
     /// Quiet `PLDULE8`.
-    PLDULE8Q = 0xD75F, 16, "pldule8q", [], 1 -> 1 or 0;
+    PLDULE8Q = 0xD75F, 16, "pldule8q", [], (SLICE) -> (INT) or ();
 
     /// Takes coins from a slice, as `STGRAMS` stores them, and puts the rest
     /// over them.
-    LDGRAMS = 0xFA00, 16, "ldgrams", [], 1 -> 2;
+    LDGRAMS = 0xFA00, 16, "ldgrams", [], (SLICE) -> (INT, SLICE);
     /// The same for `STVARINT16`.
-    LDVARINT16 = 0xFA01, 16, "ldvarint16", [], 1 -> 2;
+    LDVARINT16 = 0xFA01, 16, "ldvarint16", [], (SLICE) -> (INT, SLICE);
     /// The same for `STVARUINT32`.
-    LDVARUINT32 = 0xFA04, 16, "ldvaruint32", [], 1 -> 2;
+    LDVARUINT32 = 0xFA04, 16, "ldvaruint32", [], (SLICE) -> (INT, SLICE);
     /// The same for `STVARINT32`.
-    LDVARINT32 = 0xFA05, 16, "ldvarint32", [], 1 -> 2;
+    LDVARINT32 = 0xFA05, 16, "ldvarint32", [], (SLICE) -> (INT, SLICE);
 
     /// Takes a reference from a slice and puts the rest over it.
-    LDREF = 0xD4, 8, "ldref", [], 1 -> 2;
+    LDREF = 0xD4, 8, "ldref", [], (SLICE) -> (CELL, SLICE);
     /// Takes a reference from a slice, opens it as a slice and puts it over the
     /// rest.
-    LDREFRTOS = 0xD5, 8, "ldrefrtos", [], 1 -> 2;
+    LDREFRTOS = 0xD5, 8, "ldrefrtos", [], (SLICE) -> (SLICE, SLICE);
     /// Reads a reference by its number, from 0 to 3, and drops the slice.
-    PLDREFIDX = 0x35D3, 14, "pldrefidx", [number(2)], 1 -> 1;
+    PLDREFIDX = 0x35D3, 14, "pldrefidx", [number(2)], (SLICE) -> (CELL);
     /// The same. The number is on top.
-    PLDREFVAR = 0xD748, 16, "pldrefvar", [], 2 -> 1;
+    PLDREFVAR = 0xD748, 16, "pldrefvar", [], (SLICE, INT) -> (CELL);
 
     /// Takes `n` bits from a slice, as a slice, and puts the rest over it.
-    LDSLICE = 0xD6, 8, "ldslice", [number(8).plus(1)], 1 -> 2;
+    LDSLICE = 0xD6, 8, "ldslice", [number(8).plus(1)], (SLICE) -> (SLICE, SLICE);
     /// The same, encoded longer.
-    LDSLICE_ALT = 0xD71C, 16, "ldslice_alt", [number(8).plus(1)], 1 -> 2;
+    LDSLICE_ALT = 0xD71C, 16, "ldslice_alt", [number(8).plus(1)], (SLICE) -> (SLICE, SLICE);
     /// The same. The count of bits is on top.
-    LDSLICEX = 0xD718, 16, "ldslicex", [], 2 -> 2;
+    LDSLICEX = 0xD718, 16, "ldslicex", [], (SLICE, INT) -> (SLICE, SLICE);
     /// Reads `n` bits from a slice, as a slice, and drops the rest.
-    PLDSLICE = 0xD71D, 16, "pldslice", [number(8).plus(1)], 1 -> 1;
+    PLDSLICE = 0xD71D, 16, "pldslice", [number(8).plus(1)], (SLICE) -> (SLICE);
     /// The same. The count of bits is on top.
-    PLDSLICEX = 0xD719, 16, "pldslicex", [], 2 -> 1;
+    PLDSLICEX = 0xD719, 16, "pldslicex", [], (SLICE, INT) -> (SLICE);
     /// Quiet `LDSLICE`.
-    LDSLICEQ = 0xD71E, 16, "ldsliceq", [number(8).plus(1)], 1 -> 2 or 1;
+    LDSLICEQ = 0xD71E, 16, "ldsliceq", [number(8).plus(1)], (SLICE) -> (SLICE, SLICE) or (SLICE);
     /// Quiet `LDSLICEX`.
-    LDSLICEXQ = 0xD71A, 16, "ldslicexq", [], 2 -> 2 or 1;
+    LDSLICEXQ = 0xD71A, 16, "ldslicexq", [], (SLICE, INT) -> (SLICE, SLICE) or (SLICE);
     /// Quiet `PLDSLICE`.
-    PLDSLICEQ = 0xD71F, 16, "pldsliceq", [number(8).plus(1)], 1 -> 1 or 0;
+    PLDSLICEQ = 0xD71F, 16, "pldsliceq", [number(8).plus(1)], (SLICE) -> (SLICE) or ();
     /// Quiet `PLDSLICEX`.
-    PLDSLICEXQ = 0xD71B, 16, "pldslicexq", [], 2 -> 1 or 0;
+    PLDSLICEXQ = 0xD71B, 16, "pldslicexq", [], (SLICE, INT) -> (SLICE) or ();
 
     /// Takes an address from a slice, as a slice, and puts the rest over it.
-    LDMSGADDR = 0xFA40, 16, "ldmsgaddr", [], 1 -> 2;
+    LDMSGADDR = 0xFA40, 16, "ldmsgaddr", [], (SLICE) -> (SLICE, SLICE);
     /// The same, but only for a standard address: 267 bits.
-    LDSTDADDR = 0xFA48, 16, "ldstdaddr", [], 1 -> 2, since 12;
+    LDSTDADDR = 0xFA48, 16, "ldstdaddr", [], (SLICE) -> (SLICE, SLICE), since 12;
     /// The same, but two zeros give null.
-    LDOPTSTDADDR = 0xFA50, 16, "ldoptstdaddr", [], 1 -> 2, since 12;
+    LDOPTSTDADDR = 0xFA50, 16, "ldoptstdaddr", [], (SLICE) -> (SLICE.or(NULL), SLICE), since 12;
     /// Quiet `LDMSGADDR`.
-    LDMSGADDRQ = 0xFA41, 16, "ldmsgaddrq", [], 1 -> 2 or 1;
+    LDMSGADDRQ = 0xFA41, 16, "ldmsgaddrq", [], (SLICE) -> (SLICE, SLICE) or (SLICE);
     /// Quiet `LDSTDADDR`.
-    LDSTDADDRQ = 0xFA49, 16, "ldstdaddrq", [], 1 -> 2 or 1, since 12;
+    LDSTDADDRQ = 0xFA49, 16, "ldstdaddrq", [], (SLICE) -> (SLICE, SLICE) or (SLICE), since 12;
     /// Quiet `LDOPTSTDADDR`.
-    LDOPTSTDADDRQ = 0xFA51, 16, "ldoptstdaddrq", [], 1 -> 2 or 1, since 12;
+    LDOPTSTDADDRQ = 0xFA51, 16, "ldoptstdaddrq", [],
+        (SLICE) -> (SLICE.or(NULL), SLICE) or (SLICE), since 12;
 
     /// Takes the zeros that a slice opens with. Gives how many there were, and
     /// the rest over it.
-    LDZEROES = 0xD760, 16, "ldzeroes", [], 1 -> 2;
+    LDZEROES = 0xD760, 16, "ldzeroes", [], (SLICE) -> (INT, SLICE);
     /// Takes the ones that a slice opens with. Gives how many there were, and
     /// the rest over it.
-    LDONES = 0xD761, 16, "ldones", [], 1 -> 2;
+    LDONES = 0xD761, 16, "ldones", [], (SLICE) -> (INT, SLICE);
     /// The same for the bit given on top.
-    LDSAME = 0xD762, 16, "ldsame", [], 2 -> 2;
+    LDSAME = 0xD762, 16, "ldsame", [], (SLICE, INT) -> (INT, SLICE);
 
     /// Leaves the first bits. How many is on top. The references are dropped.
-    SDCUTFIRST = 0xD720, 16, "sdcutfirst", [], 2 -> 1;
+    SDCUTFIRST = 0xD720, 16, "sdcutfirst", [], (SLICE, INT) -> (SLICE);
     /// Drops the first bits. How many is on top.
-    SDSKIPFIRST = 0xD721, 16, "sdskipfirst", [], 2 -> 1;
+    SDSKIPFIRST = 0xD721, 16, "sdskipfirst", [], (SLICE, INT) -> (SLICE);
     /// Leaves the last bits. How many is on top. The references are dropped.
-    SDCUTLAST = 0xD722, 16, "sdcutlast", [], 2 -> 1;
+    SDCUTLAST = 0xD722, 16, "sdcutlast", [], (SLICE, INT) -> (SLICE);
     /// Drops the last bits. How many is on top.
-    SDSKIPLAST = 0xD723, 16, "sdskiplast", [], 2 -> 1;
+    SDSKIPLAST = 0xD723, 16, "sdskiplast", [], (SLICE, INT) -> (SLICE);
     /// Skips some bits and leaves some of the next. How many to leave is on
     /// top, how many to skip under it. The references are dropped.
-    SDSUBSTR = 0xD724, 16, "sdsubstr", [], 3 -> 1;
+    SDSUBSTR = 0xD724, 16, "sdsubstr", [], (SLICE, INT, INT) -> (SLICE);
 
     /// Leaves the first bits and references. The number of references is on
     /// top, the number of bits under it.
-    SCUTFIRST = 0xD730, 16, "scutfirst", [], 3 -> 1;
+    SCUTFIRST = 0xD730, 16, "scutfirst", [], (SLICE, INT, INT) -> (SLICE);
     /// Drops the first bits and references. The numbers lie the same way.
-    SSKIPFIRST = 0xD731, 16, "sskipfirst", [], 3 -> 1;
+    SSKIPFIRST = 0xD731, 16, "sskipfirst", [], (SLICE, INT, INT) -> (SLICE);
     /// Leaves the last bits and references. The numbers lie the same way.
-    SCUTLAST = 0xD732, 16, "scutlast", [], 3 -> 1;
+    SCUTLAST = 0xD732, 16, "scutlast", [], (SLICE, INT, INT) -> (SLICE);
     /// Drops the last bits and references. The numbers lie the same way.
-    SSKIPLAST = 0xD733, 16, "sskiplast", [], 3 -> 1;
+    SSKIPLAST = 0xD733, 16, "sskiplast", [], (SLICE, INT, INT) -> (SLICE);
     /// Skips some bits and references and leaves some of the next. From the
     /// deepest up: bits and references to skip, bits and references to leave.
-    SUBSLICE = 0xD734, 16, "subslice", [], 5 -> 1;
+    SUBSLICE = 0xD734, 16, "subslice", [], (SLICE, INT, INT, INT, INT) -> (SLICE);
     /// Cuts a slice in two: the first bits and references, and the rest over
     /// them. The numbers lie as in `SCUTFIRST`.
-    SPLIT = 0xD736, 16, "split", [], 3 -> 2;
+    SPLIT = 0xD736, 16, "split", [], (SLICE, INT, INT) -> (SLICE, SLICE);
     /// Quiet `SPLIT`.
-    SPLITQ = 0xD737, 16, "splitq", [], 3 -> 2 or 1;
+    SPLITQ = 0xD737, 16, "splitq", [], (SLICE, INT, INT) -> (SLICE, SLICE) or (SLICE);
 
     /// Takes off the bits written in the code. Fails with exit code 9 if the
     /// slice does not open with them.
-    SDBEGINS = 0x35CA, 14, "sdbegins", [data(7, 3)], 1 -> 1;
+    SDBEGINS = 0x35CA, 14, "sdbegins", [data(7, 3)], (SLICE) -> (SLICE);
     /// The same. The bits are given as a slice on top.
-    SDBEGINSX = 0xD726, 16, "sdbeginsx", [], 2 -> 1;
+    SDBEGINSX = 0xD726, 16, "sdbeginsx", [], (SLICE, SLICE) -> (SLICE);
     /// Quiet `SDBEGINS`.
-    SDBEGINSQ = 0x35CB, 14, "sdbeginsq", [data(7, 3)], 1 -> 2;
+    SDBEGINSQ = 0x35CB, 14, "sdbeginsq", [data(7, 3)], (SLICE) -> (SLICE, INT);
     /// Quiet `SDBEGINSX`.
-    SDBEGINSXQ = 0xD727, 16, "sdbeginsxq", [], 2 -> 2;
+    SDBEGINSXQ = 0xD727, 16, "sdbeginsxq", [], (SLICE, SLICE) -> (SLICE, INT);
 
     /// Fails with exit code 9 if a slice has fewer bits than the number on top.
-    SCHKBITS = 0xD741, 16, "schkbits", [], 2 -> 0;
+    SCHKBITS = 0xD741, 16, "schkbits", [], (SLICE, INT) -> ();
     /// Fails with exit code 9 if a slice has fewer references than the number
     /// on top.
-    SCHKREFS = 0xD742, 16, "schkrefs", [], 2 -> 0;
+    SCHKREFS = 0xD742, 16, "schkrefs", [], (SLICE, INT) -> ();
     /// Checks both, the number of references on top.
-    SCHKBITREFS = 0xD743, 16, "schkbitrefs", [], 3 -> 0;
+    SCHKBITREFS = 0xD743, 16, "schkbitrefs", [], (SLICE, INT, INT) -> ();
     /// Quiet `SCHKBITS`.
-    SCHKBITSQ = 0xD745, 16, "schkbitsq", [], 2 -> 1;
+    SCHKBITSQ = 0xD745, 16, "schkbitsq", [], (SLICE, INT) -> (INT);
     /// Quiet `SCHKREFS`.
-    SCHKREFSQ = 0xD746, 16, "schkrefsq", [], 2 -> 1;
+    SCHKREFSQ = 0xD746, 16, "schkrefsq", [], (SLICE, INT) -> (INT);
     /// Quiet `SCHKBITREFS`.
-    SCHKBITREFSQ = 0xD747, 16, "schkbitrefsq", [], 3 -> 1;
+    SCHKBITREFSQ = 0xD747, 16, "schkbitrefsq", [], (SLICE, INT, INT) -> (INT);
 
     /// Tells how many bits a slice has.
-    SBITS = 0xD749, 16, "sbits", [], 1 -> 1;
+    SBITS = 0xD749, 16, "sbits", [], (SLICE) -> (INT);
     /// Tells how many references a slice has.
-    SREFS = 0xD74A, 16, "srefs", [], 1 -> 1;
+    SREFS = 0xD74A, 16, "srefs", [], (SLICE) -> (INT);
     /// Tells both, the references on top.
-    SBITREFS = 0xD74B, 16, "sbitrefs", [], 1 -> 2;
+    SBITREFS = 0xD74B, 16, "sbitrefs", [], (SLICE) -> (INT, INT);
     /// Tells the depth of the deepest cell a slice refers to, plus one. Without
     /// references it is zero.
-    SDEPTH = 0xD764, 16, "sdepth", [], 1 -> 1;
+    SDEPTH = 0xD764, 16, "sdepth", [], (SLICE) -> (INT);
 
     /// Is there nothing in a slice, neither bits nor references? `-1` if so,
     /// `0` if not.
-    SEMPTY = 0xC700, 16, "sempty", [], 1 -> 1;
+    SEMPTY = 0xC700, 16, "sempty", [], (SLICE) -> (INT);
     /// Are there no bits in a slice? `-1` if so, `0` if not.
-    SDEMPTY = 0xC701, 16, "sdempty", [], 1 -> 1;
+    SDEMPTY = 0xC701, 16, "sdempty", [], (SLICE) -> (INT);
     /// Are there no references in a slice? `-1` if so, `0` if not.
-    SREMPTY = 0xC702, 16, "srempty", [], 1 -> 1;
+    SREMPTY = 0xC702, 16, "srempty", [], (SLICE) -> (INT);
     /// Is the first bit of a slice a one? `-1` if so, `0` if not.
-    SDFIRST = 0xC703, 16, "sdfirst", [], 1 -> 1;
+    SDFIRST = 0xC703, 16, "sdfirst", [], (SLICE) -> (INT);
 
     /// Do two slices have the same bits? `-1` if so, `0` if not.
-    SDEQ = 0xC705, 16, "sdeq", [], 2 -> 1;
+    SDEQ = 0xC705, 16, "sdeq", [], (SLICE, SLICE) -> (INT);
     /// Compares the bits of the lower slice with those of the top one: `-1` if
     /// it goes before, `0` if they are the same, `1` if it goes after.
-    SDLEXCMP = 0xC704, 16, "sdlexcmp", [], 2 -> 1;
+    SDLEXCMP = 0xC704, 16, "sdlexcmp", [], (SLICE, SLICE) -> (INT);
 
     /// Does the lower slice open the top one? `-1` if so, `0` if not.
-    SDPFX = 0xC708, 16, "sdpfx", [], 2 -> 1;
+    SDPFX = 0xC708, 16, "sdpfx", [], (SLICE, SLICE) -> (INT);
     /// Does the top slice open the lower one? `-1` if so, `0` if not.
-    SDPFXREV = 0xC709, 16, "sdpfxrev", [], 2 -> 1;
+    SDPFXREV = 0xC709, 16, "sdpfxrev", [], (SLICE, SLICE) -> (INT);
     /// Does the lower slice open the top one and is shorter? `-1` if so, `0` if
     /// not.
-    SDPPFX = 0xC70A, 16, "sdppfx", [], 2 -> 1;
+    SDPPFX = 0xC70A, 16, "sdppfx", [], (SLICE, SLICE) -> (INT);
     /// Does the top slice open the lower one and is shorter? `-1` if so, `0` if
     /// not.
-    SDPPFXREV = 0xC70B, 16, "sdppfxrev", [], 2 -> 1;
+    SDPPFXREV = 0xC70B, 16, "sdppfxrev", [], (SLICE, SLICE) -> (INT);
 
     /// Does the lower slice end the top one? `-1` if so, `0` if not.
-    SDSFX = 0xC70C, 16, "sdsfx", [], 2 -> 1;
+    SDSFX = 0xC70C, 16, "sdsfx", [], (SLICE, SLICE) -> (INT);
     /// Does the top slice end the lower one? `-1` if so, `0` if not.
-    SDSFXREV = 0xC70D, 16, "sdsfxrev", [], 2 -> 1;
+    SDSFXREV = 0xC70D, 16, "sdsfxrev", [], (SLICE, SLICE) -> (INT);
     /// Does the lower slice end the top one and is shorter? `-1` if so, `0` if
     /// not.
-    SDPSFX = 0xC70E, 16, "sdpsfx", [], 2 -> 1;
+    SDPSFX = 0xC70E, 16, "sdpsfx", [], (SLICE, SLICE) -> (INT);
     /// Does the top slice end the lower one and is shorter? `-1` if so, `0` if
     /// not.
-    SDPSFXREV = 0xC70F, 16, "sdpsfxrev", [], 2 -> 1;
+    SDPSFXREV = 0xC70F, 16, "sdpsfxrev", [], (SLICE, SLICE) -> (INT);
 
     /// Tells how many zeros a slice opens with.
-    SDCNTLEAD0 = 0xC710, 16, "sdcntlead0", [], 1 -> 1;
+    SDCNTLEAD0 = 0xC710, 16, "sdcntlead0", [], (SLICE) -> (INT);
     /// Tells how many ones a slice opens with.
-    SDCNTLEAD1 = 0xC711, 16, "sdcntlead1", [], 1 -> 1;
+    SDCNTLEAD1 = 0xC711, 16, "sdcntlead1", [], (SLICE) -> (INT);
     /// Tells how many zeros a slice ends with.
-    SDCNTTRAIL0 = 0xC712, 16, "sdcnttrail0", [], 1 -> 1;
+    SDCNTTRAIL0 = 0xC712, 16, "sdcnttrail0", [], (SLICE) -> (INT);
     /// Tells how many ones a slice ends with.
-    SDCNTTRAIL1 = 0xC713, 16, "sdcnttrail1", [], 1 -> 1;
+    SDCNTTRAIL1 = 0xC713, 16, "sdcnttrail1", [], (SLICE) -> (INT);
 
     /// Tells the depth of a cell. Null has none, so it is zero.
-    CDEPTH = 0xD765, 16, "cdepth", [], 1 -> 1;
+    CDEPTH = 0xD765, 16, "cdepth", [], (DICT) -> (INT);
     /// Tells the depth of a cell at a level from 0 to 3.
-    CDEPTHI = 0x35DB, 14, "cdepthi", [number(2)], 1 -> 1, since 6;
+    CDEPTHI = 0x35DB, 14, "cdepthi", [number(2)], (CELL) -> (INT), since 6;
     /// The same. The level is on top.
-    CDEPTHIX = 0xD771, 16, "cdepthix", [], 2 -> 1, since 6;
+    CDEPTHIX = 0xD771, 16, "cdepthix", [], (CELL, INT) -> (INT), since 6;
     /// Tells the level of a cell.
-    CLEVEL = 0xD766, 16, "clevel", [], 1 -> 1, since 6;
+    CLEVEL = 0xD766, 16, "clevel", [], (CELL) -> (INT), since 6;
     /// Tells the level mask of a cell.
-    CLEVELMASK = 0xD767, 16, "clevelmask", [], 1 -> 1, since 6;
+    CLEVELMASK = 0xD767, 16, "clevelmask", [], (CELL) -> (INT), since 6;
     /// The hash of a cell at a level from 0 to 3.
-    CHASHI = 0x35DA, 14, "chashi", [number(2)], 1 -> 1, since 6;
+    CHASHI = 0x35DA, 14, "chashi", [number(2)], (CELL) -> (INT), since 6;
     /// The same. The level is on top.
-    CHASHIX = 0xD770, 16, "chashix", [], 2 -> 1, since 6;
+    CHASHIX = 0xD770, 16, "chashix", [], (CELL, INT) -> (INT), since 6;
 
     /// Counts what a cell holds with all the cells below it: cells, bits and
     /// references, the last on top. The same cell counts once. If there are
     /// more cells than the number on top allows, fails with exit code 8.
-    CDATASIZE = 0xF941, 16, "cdatasize", [], 2 -> 3;
+    CDATASIZE = 0xF941, 16, "cdatasize", [], (DICT, INT) -> (INT, INT, INT);
     /// The same for a slice. Its own cell does not count.
-    SDATASIZE = 0xF943, 16, "sdatasize", [], 2 -> 3;
+    SDATASIZE = 0xF943, 16, "sdatasize", [], (SLICE, INT) -> (INT, INT, INT);
     /// Quiet `CDATASIZE`.
-    CDATASIZEQ = 0xF940, 16, "cdatasizeq", [], 2 -> 3 or 0;
+    CDATASIZEQ = 0xF940, 16, "cdatasizeq", [], (DICT, INT) -> (INT, INT, INT) or ();
     /// Quiet `SDATASIZE`.
-    SDATASIZEQ = 0xF942, 16, "sdatasizeq", [], 2 -> 3 or 0;
+    SDATASIZEQ = 0xF942, 16, "sdatasizeq", [], (SLICE, INT) -> (INT, INT, INT) or ();
 
     /// Pushes a cell written into the code.
-    PUSHREF = 0x88, 8, "pushref", [Cell], 0 -> 1;
+    PUSHREF = 0x88, 8, "pushref", [Cell], () -> (CELL);
     /// Pushes a cell written into the code, opened as a slice.
-    PUSHREFSLICE = 0x89, 8, "pushrefslice", [Cell], 0 -> 1;
+    PUSHREFSLICE = 0x89, 8, "pushrefslice", [Cell], () -> (SLICE);
     /// Pushes code that lies in a cell of its own.
     PUSHREFCONT = 0x8A, 8, "pushrefcont", [CodeRef],
         does Effect::Control(Control::PushCode(HERE));
 
     /// Pushes a slice written into the code, of up to 123 bits.
-    PUSHSLICE = 0x8B, 8, "pushslice", [data(4, 4)], 0 -> 1;
+    PUSHSLICE = 0x8B, 8, "pushslice", [data(4, 4)], () -> (SLICE);
     /// Pushes a slice with one to four references, of up to 248 bits.
-    PUSHSLICE_REFS = 0x8C, 8, "pushslice_refs", [data(5, 1).refs(number(2).plus(1))], 0 -> 1;
+    PUSHSLICE_REFS = 0x8C, 8, "pushslice_refs", [data(5, 1).refs(number(2).plus(1))], () -> (SLICE);
     /// Pushes a slice with up to four references, as long as the cell allows.
-    PUSHSLICE_LONG = 0x8D, 8, "pushslice_long", [data(7, 6).refs(number(3).within(0, 4))], 0 -> 1;
+    PUSHSLICE_LONG = 0x8D, 8, "pushslice_long", [data(7, 6).refs(number(3).within(0, 4))],
+        () -> (SLICE);
 
     /// Pushes code of up to 15 bytes.
     PUSHCONT_SHORT = 0x9, 4, "pushcont_short", [code(4)],

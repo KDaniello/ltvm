@@ -6,7 +6,10 @@
 
 use std::{fs, path::PathBuf, thread};
 
-use ltvm::{Block, BlockId, Draft, Exit, Immediate, Inst, MethodId, Target, Value};
+use ltvm::{
+    Block, BlockId, Draft, Exit, FunctionId, Immediate, Inst, MethodId, Module, Target, Type,
+    Types, Value,
+};
 use ltvm_asm::{Error, Op, all, assemble, disassemble};
 use ltvm_cell::read;
 use ltvm_emit::emit;
@@ -104,6 +107,50 @@ fn spoil_block(block: &mut Block, dice: &mut Dice, ops: &[Op], count: usize) {
     }
 }
 
+/// The type of every value of every function.
+fn kinds(module: &Module) -> Vec<Vec<(Value, Type)>> {
+    let types = Types::find(module);
+    let functions = module.draft().functions.iter().enumerate();
+    let kinds = functions.map(|(place, function)| {
+        let values = function.blocks.iter().flat_map(Block::makes);
+        let pairs = values.map(|value| (value, types.of(FunctionId(place), value)));
+        let mut pairs: Vec<_> = pairs.collect();
+        pairs.sort_by_key(|(value, _)| *value);
+        pairs
+    });
+    kinds.collect()
+}
+
+/// The same contract with all blocks but the first in the opposite order.
+fn turned(module: &Module) -> Module {
+    let mut draft = module.draft().clone();
+    for function in &mut draft.functions {
+        let count = function.blocks.len();
+        for block in &mut function.blocks {
+            for way in block.ways_mut() {
+                let BlockId(target) = way.target.block;
+                way.target.block = BlockId((count - target) % count);
+            }
+        }
+        if let Some((_, others)) = function.blocks.split_first_mut() {
+            others.reverse();
+        }
+    }
+    draft.verify().expect("the order means nothing")
+}
+
+#[test]
+fn the_order_of_blocks_does_not_change_the_types() {
+    thread::scope(|scope| {
+        for (name, draft) in contracts() {
+            scope.spawn(move || {
+                let module = draft.verify().expect("what is lifted is right");
+                assert_eq!(kinds(&module), kinds(&turned(&module)), "{name}");
+            });
+        }
+    });
+}
+
 #[test]
 fn what_is_checked_never_makes_emit_panic() {
     let ops: Vec<Op> = all().collect();
@@ -127,6 +174,7 @@ fn what_is_checked_never_makes_emit_panic() {
                             continue;
                         };
                         passed += 1;
+                        assert_eq!(kinds(&module), kinds(&turned(&module)), "{name}");
                         if let Ok(code) = emit(&module) {
                             // The cells may be too small for it, but no constant
                             // may turn out to be wrong only now.

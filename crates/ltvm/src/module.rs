@@ -27,9 +27,14 @@
 
 use alloc::vec::Vec;
 
-use ltvm_asm::MethodId;
+use ltvm_asm::{MethodId, context};
 
-use crate::{block::Block, data::Cell, fault::Rejected, verify::find_faults};
+use crate::{
+    block::{Block, Exit},
+    data::Cell,
+    fault::Rejected,
+    verify::find_faults,
+};
 
 /// A whole contract that nobody has checked: every function found in its code.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -91,5 +96,27 @@ impl Module {
     #[must_use]
     pub fn into_draft(self) -> Draft {
         self.0
+    }
+}
+
+impl Function {
+    /// Whether it does nothing before it goes to a method. An entry like that
+    /// only hands on what it gets, and `c3` holds it from the start.
+    #[must_use]
+    pub fn is_dispatcher(&self) -> bool {
+        let [
+            Block {
+                params, body, exit, ..
+            },
+            ..,
+        ] = self.blocks.as_slice()
+        else {
+            return false;
+        };
+        let Exit::Method { number, values, .. } = exit else {
+            return false;
+        };
+        let is_whole = params.iter().eq(values.iter().chain([number]));
+        is_whole && body.iter().all(|inst| inst.op == context::SETCP)
     }
 }

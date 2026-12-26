@@ -6,17 +6,20 @@
 //!                      bits               the code
 //! ```
 //!
-//! What it does to the stack comes next: how many values it takes and gives,
-//! or the steps in which it moves them. Without that it is
+//! What it does to the stack comes next: what it takes and gives, the last one
+//! on top, or the steps in which it moves values. Without that it is
 //! [`Effect::Undescribed`](crate::Effect::Undescribed).
 //!
 //! ```text
-//! SUB  = 0xA1, 8, "sub", [], 2 -> 1;
+//! SUB  = 0xA1, 8, "sub", [], (INT, INT) -> (INT);
+//! LDU  = 0xD3, 8, "ldu", [number(8).plus(1)], (SLICE) -> (INT, SLICE);
 //! SWAP = 0x01, 8, "swap", [], [swap(s(0), s(1))];
 //! ```
 //!
-//! A quiet instruction tells both outcomes, `1 -> 2 or 1`, and one that is
-//! more than taking and giving names what it does: `does go(When::Always, Way::Return)`.
+//! A quiet instruction tells both outcomes, `(SLICE) -> (INT, SLICE) or (SLICE)`.
+//! The number that tells which one it was is not among them. An instruction that
+//! is more than taking and giving names what it does:
+//! `does go(When::Always, Way::Return)`.
 //!
 //! If not every version of the machine knows it, the first one that does
 //! stands at the end: `since 4`.
@@ -25,17 +28,17 @@ macro_rules! effect {
     () => {
         $crate::effect::Effect::Undescribed
     };
-    ($takes:literal, $gives:literal) => {
+    (($($take:expr),*) ($($give:expr),*)) => {
         $crate::effect::Effect::Fixed {
-            takes: $takes,
-            gives: $gives,
+            takes: &[$($take),*],
+            gives: &[$($give),*],
         }
     };
-    ($takes:literal, $yes:literal, $no:literal) => {
+    (($($take:expr),*) ($($yes:expr),*) ($($no:expr),*)) => {
         $crate::effect::Effect::Either {
-            takes: $takes,
-            yes: $yes,
-            no: $no,
+            takes: &[$($take),*],
+            yes: &[$($yes),*],
+            no: &[$($no),*],
         }
     };
     (does $effect:expr) => {
@@ -51,7 +54,7 @@ macro_rules! ops {
     ($(
         $(#[$doc:meta])*
         $constant:ident = $code:literal, $bits:literal, $name:literal, [$($layout:expr),*]
-            $(, $takes:literal -> $gives:literal $(or $no:literal)?)?
+            $(, ($($take:expr),*) -> ($($give:expr),*) $(or ($($no:expr),*))?)?
             $(, [$($step:expr),*])?
             $(, does $effect:expr)?
             $(, since $version:literal)?;
@@ -63,7 +66,7 @@ macro_rules! ops {
                 $bits,
                 $name,
                 &[$($layout),*],
-                effect!($($takes, $gives $(, $no)?)? $([$($step),*])? $(does $effect)?),
+                effect!($(($($take),*) ($($give),*) $(($($no),*))?)? $([$($step),*])? $(does $effect)?),
                 $crate::op::Version(0 $(+ $version)?),
             );
         )*

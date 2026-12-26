@@ -1,0 +1,726 @@
+name	takes	gives
+pushint_4	-	int
+pushint_8	-	int
+pushint_16	-	int
+pushint_long	-	int
+pushpow2	-	int
+pushpow2dec	-	int
+pushnegpow2	-	int
+pushnan	-	int
+add	int,int	int
+sub	int,int	int
+subr	int,int	int
+mul	int,int	int
+addint	int	int
+mulint	int	int
+inc	int	int
+dec	int	int
+negate	int	int
+qadd	int,int	int
+qsub	int,int	int
+qsubr	int,int	int
+qmul	int,int	int
+qaddint	int	int
+qmulint	int	int
+qinc	int	int
+qdec	int	int
+qnegate	int	int
+less	int,int	int
+leq	int,int	int
+equal	int,int	int
+neq	int,int	int
+geq	int,int	int
+greater	int,int	int
+lessint	int	int
+eqint	int	int
+neqint	int	int
+gtint	int	int
+cmp	int,int	int
+sgn	int	int
+qless	int,int	int
+qleq	int,int	int
+qequal	int,int	int
+qneq	int,int	int
+qgeq	int,int	int
+qgreater	int,int	int
+qlessint	int	int
+qeqint	int	int
+qneqint	int	int
+qgtint	int	int
+qcmp	int,int	int
+qsgn	int	int
+isnan	int	int
+chknan	int	int
+fits	int	int
+ufits	int	int
+fitsx	int,int	int
+ufitsx	int,int	int
+qfits	int	int
+qufits	int	int
+qfitsx	int,int	int
+qufitsx	int,int	int
+bitsize	int	int
+ubitsize	int	int
+qbitsize	int	int
+qubitsize	int	int
+min	int,int	int
+max	int,int	int
+minmax	int,int	int,int
+abs	int	int
+qmin	int,int	int
+qmax	int,int	int
+qminmax	int,int	int,int
+qabs	int	int
+and	int,int	int
+or	int,int	int
+xor	int,int	int
+not	int	int
+qand	int,int	int
+qor	int,int	int
+qxor	int,int	int
+qnot	int	int
+lshift	int	int
+lshift_var	int,int	int
+rshift	int	int
+rshift_var	int,int	int
+rshift_alt	int,int	int
+pow2	int	int
+qlshift	int	int
+qlshift_var	int,int	int
+qrshift	int	int
+qrshift_var	int,int	int
+qrshift_alt	int,int	int
+qpow2	int	int
+div	int,int	int
+divr	int,int	int
+divc	int,int	int
+mod	int,int	int
+modr	int,int	int
+modc	int,int	int
+divmod	int,int	int,int
+divmodr	int,int	int,int
+divmodc	int,int	int,int
+qdiv	int,int	int
+qdivr	int,int	int
+qdivc	int,int	int
+qmod	int,int	int
+qmodr	int,int	int
+qmodc	int,int	int
+qdivmod	int,int	int,int
+qdivmodr	int,int	int,int
+qdivmodc	int,int	int,int
+adddivmod	int,int,int	int,int
+adddivmodr	int,int,int	int,int
+adddivmodc	int,int,int	int,int
+qadddivmod	int,int,int	int,int
+qadddivmodr	int,int,int	int,int
+qadddivmodc	int,int,int	int,int
+muldiv	int,int,int	int
+muldivr	int,int,int	int
+muldivc	int,int,int	int
+mulmod	int,int,int	int
+mulmodr	int,int,int	int
+mulmodc	int,int,int	int
+muldivmod	int,int,int	int,int
+muldivmodr	int,int,int	int,int
+muldivmodc	int,int,int	int,int
+qmuldiv	int,int,int	int
+qmuldivr	int,int,int	int
+qmuldivc	int,int,int	int
+qmulmod	int,int,int	int
+qmulmodr	int,int,int	int
+qmulmodc	int,int,int	int
+qmuldivmod	int,int,int	int,int
+qmuldivmodr	int,int,int	int,int
+qmuldivmodc	int,int,int	int,int
+muladddivmod	int,int,int,int	int,int
+muladddivmodr	int,int,int,int	int,int
+muladddivmodc	int,int,int,int	int,int
+qmuladddivmod	int,int,int,int	int,int
+qmuladddivmodr	int,int,int,int	int,int
+qmuladddivmodc	int,int,int,int	int,int
+rshiftr	int,int	int
+rshiftc	int,int	int
+modpow2	int,int	int
+modpow2r	int,int	int
+modpow2c	int,int	int
+rshiftmod	int,int	int,int
+rshiftmodr	int,int	int,int
+rshiftmodc	int,int	int,int
+qrshiftr	int,int	int
+qrshiftc	int,int	int
+qmodpow2	int,int	int
+qmodpow2r	int,int	int
+qmodpow2c	int,int	int
+qrshiftmod	int,int	int,int
+qrshiftmodr	int,int	int,int
+qrshiftmodc	int,int	int,int
+addrshiftmod	int,int,int	int,int
+addrshiftmodr	int,int,int	int,int
+addrshiftmodc	int,int,int	int,int
+qaddrshiftmod	int,int,int	int,int
+qaddrshiftmodr	int,int,int	int,int
+qaddrshiftmodc	int,int,int	int,int
+mulrshift	int,int,int	int
+mulrshiftr	int,int,int	int
+mulrshiftc	int,int,int	int
+mulmodpow2	int,int,int	int
+mulmodpow2r	int,int,int	int
+mulmodpow2c	int,int,int	int
+mulrshiftmod	int,int,int	int,int
+mulrshiftrmod	int,int,int	int,int
+mulrshiftcmod	int,int,int	int,int
+qmulrshift	int,int,int	int
+qmulrshiftr	int,int,int	int
+qmulrshiftc	int,int,int	int
+qmulmodpow2	int,int,int	int
+qmulmodpow2r	int,int,int	int
+qmulmodpow2c	int,int,int	int
+qmulrshiftmod	int,int,int	int,int
+qmulrshiftrmod	int,int,int	int,int
+qmulrshiftcmod	int,int,int	int,int
+muladdrshiftmod	int,int,int,int	int,int
+muladdrshiftrmod	int,int,int,int	int,int
+muladdrshiftcmod	int,int,int,int	int,int
+qmuladdrshiftmod	int,int,int,int	int,int
+qmuladdrshiftrmod	int,int,int,int	int,int
+qmuladdrshiftcmod	int,int,int,int	int,int
+lshiftdiv	int,int,int	int
+lshiftdivr	int,int,int	int
+lshiftdivc	int,int,int	int
+lshiftmod	int,int,int	int
+lshiftmodr	int,int,int	int
+lshiftmodc	int,int,int	int
+lshiftdivmod	int,int,int	int,int
+lshiftdivmodr	int,int,int	int,int
+lshiftdivmodc	int,int,int	int,int
+qlshiftdiv	int,int,int	int
+qlshiftdivr	int,int,int	int
+qlshiftdivc	int,int,int	int
+qlshiftmod	int,int,int	int
+qlshiftmodr	int,int,int	int
+qlshiftmodc	int,int,int	int
+qlshiftdivmod	int,int,int	int,int
+qlshiftdivmodr	int,int,int	int,int
+qlshiftdivmodc	int,int,int	int,int
+lshiftadddivmod	int,int,int,int	int,int
+lshiftadddivmodr	int,int,int,int	int,int
+lshiftadddivmodc	int,int,int,int	int,int
+qlshiftadddivmod	int,int,int,int	int,int
+qlshiftadddivmodr	int,int,int,int	int,int
+qlshiftadddivmodc	int,int,int,int	int,int
+rshift#	int	int
+rshiftr#	int	int
+rshiftc#	int	int
+modpow2#	int	int
+modpow2r#	int	int
+modpow2c#	int	int
+rshift#mod	int	int,int
+rshiftr#mod	int	int,int
+rshiftc#mod	int	int,int
+addrshift#mod	int,int	int,int
+addrshiftr#mod	int,int	int,int
+addrshiftc#mod	int,int	int,int
+mulrshift#	int,int	int
+mulrshiftr#	int,int	int
+mulrshiftc#	int,int	int
+mulmodpow2#	int,int	int
+mulmodpow2r#	int,int	int
+mulmodpow2c#	int,int	int
+mulrshift#mod	int,int	int,int
+mulrshiftr#mod	int,int	int,int
+mulrshiftc#mod	int,int	int,int
+muladdrshift#mod	int,int,int	int,int
+muladdrshiftr#mod	int,int,int	int,int
+muladdrshiftc#mod	int,int,int	int,int
+lshift#div	int,int	int
+lshift#divr	int,int	int
+lshift#divc	int,int	int
+lshift#mod	int,int	int
+lshift#modr	int,int	int
+lshift#modc	int,int	int
+lshift#divmod	int,int	int,int
+lshift#divmodr	int,int	int,int
+lshift#divmodc	int,int	int,int
+lshift#adddivmod	int,int,int	int,int
+lshift#adddivmodr	int,int,int	int,int
+lshift#adddivmodc	int,int,int	int,int
+newc	-	builder
+endc	builder	cell
+endxc	builder,int	cell
+sti	int,builder	builder
+stir	builder,int	builder
+sti_alt	int,builder	builder
+stu	int,builder	builder
+stur	builder,int	builder
+stu_alt	int,builder	builder
+stix	int,builder,int	builder
+stixr	builder,int,int	builder
+stux	int,builder,int	builder
+stuxr	builder,int,int	builder
+stile4	int,builder	builder
+stule4	int,builder	builder
+stile8	int,builder	builder
+stule8	int,builder	builder
+stgrams	builder,int	builder
+stvarint16	builder,int	builder
+stvaruint32	builder,int	builder
+stvarint32	builder,int	builder
+stref	cell,builder	builder
+stref_alt	cell,builder	builder
+strefr	builder,cell	builder
+stbref	builder,builder	builder
+stbrefr	builder,builder	builder
+endcst	builder,builder	builder
+strefconst	builder	builder
+stref2const	builder	builder
+stslice	slice,builder	builder
+stslice_alt	slice,builder	builder
+stslicer	builder,slice	builder
+stb	builder,builder	builder
+stbr	builder,builder	builder
+stsliceconst	builder	builder
+strefq	cell,builder	cell,builder,int; builder,int
+strefrq	builder,cell	builder,cell,int; builder,int
+stbrefq	builder,builder	builder,builder,int; builder,int
+stbrefrq	builder,builder	builder,builder,int; builder,int
+stsliceq	slice,builder	slice,builder,int; builder,int
+stslicerq	builder,slice	builder,slice,int; builder,int
+stbq	builder,builder	builder,builder,int; builder,int
+stbrq	builder,builder	builder,builder,int; builder,int
+ststdaddr	slice,builder	builder
+stoptstdaddr	slice or null,builder	builder
+ststdaddrq	slice,builder	slice,builder,int; builder,int
+stoptstdaddrq	any,builder	any,builder,int; builder,int
+stzeroes	builder,int	builder
+stones	builder,int	builder
+stsame	builder,int,int	builder
+bbits	builder	int
+brefs	builder	int
+bbitrefs	builder	int,int
+bdepth	builder	int
+brembits	builder	int
+bremrefs	builder	int
+brembitrefs	builder	int,int
+bchkbits	builder	-
+bchkbits_var	builder,int	-
+bchkrefs	builder,int	-
+bchkbitrefs	builder,int,int	-
+bchkbitsq	builder	int
+bchkbitsq_var	builder,int	int
+bchkrefsq	builder,int	int
+bchkbitrefsq	builder,int,int	int
+btos	builder	slice
+ctos	cell	slice
+xctos	cell	slice,int
+xload	cell	cell
+xloadq	cell	cell,int; int
+ends	slice	-
+ldi	slice	int,slice
+ldi_alt	slice	int,slice
+pldi	slice	int
+ldu	slice	int,slice
+ldu_alt	slice	int,slice
+pldu	slice	int
+ldix	slice,int	int,slice
+pldix	slice,int	int
+ldux	slice,int	int,slice
+pldux	slice,int	int
+plduz	slice	slice,int
+ldiq	slice	int,slice,int; slice,int
+pldiq	slice	int,int; int
+lduq	slice	int,slice,int; slice,int
+plduq	slice	int,int; int
+ldixq	slice,int	int,slice,int; slice,int
+pldixq	slice,int	int,int; int
+lduxq	slice,int	int,slice,int; slice,int
+plduxq	slice,int	int,int; int
+ldile4	slice	int,slice
+pldile4	slice	int
+ldule4	slice	int,slice
+pldule4	slice	int
+ldile8	slice	int,slice
+pldile8	slice	int
+ldule8	slice	int,slice
+pldule8	slice	int
+ldile4q	slice	int,slice,int; slice,int
+pldile4q	slice	int,int; int
+ldule4q	slice	int,slice,int; slice,int
+pldule4q	slice	int,int; int
+ldile8q	slice	int,slice,int; slice,int
+pldile8q	slice	int,int; int
+ldule8q	slice	int,slice,int; slice,int
+pldule8q	slice	int,int; int
+ldgrams	slice	int,slice
+ldvarint16	slice	int,slice
+ldvaruint32	slice	int,slice
+ldvarint32	slice	int,slice
+ldref	slice	cell,slice
+ldrefrtos	slice	slice,slice
+pldrefidx	slice	cell
+pldrefvar	slice,int	cell
+ldslice	slice	slice,slice
+ldslice_alt	slice	slice,slice
+ldslicex	slice,int	slice,slice
+pldslice	slice	slice
+pldslicex	slice,int	slice
+ldsliceq	slice	slice,slice,int; slice,int
+ldslicexq	slice,int	slice,slice,int; slice,int
+pldsliceq	slice	slice,int; int
+pldslicexq	slice,int	slice,int; int
+ldmsgaddr	slice	slice,slice
+ldstdaddr	slice	slice,slice
+ldoptstdaddr	slice	slice or null,slice
+ldmsgaddrq	slice	slice,slice,int; slice,int
+ldstdaddrq	slice	slice,slice,int; slice,int
+ldoptstdaddrq	slice	slice or null,slice,int; slice,int
+ldzeroes	slice	int,slice
+ldones	slice	int,slice
+ldsame	slice,int	int,slice
+sdcutfirst	slice,int	slice
+sdskipfirst	slice,int	slice
+sdcutlast	slice,int	slice
+sdskiplast	slice,int	slice
+sdsubstr	slice,int,int	slice
+scutfirst	slice,int,int	slice
+sskipfirst	slice,int,int	slice
+scutlast	slice,int,int	slice
+sskiplast	slice,int,int	slice
+subslice	slice,int,int,int,int	slice
+split	slice,int,int	slice,slice
+splitq	slice,int,int	slice,slice,int; slice,int
+sdbegins	slice	slice
+sdbeginsx	slice,slice	slice
+sdbeginsq	slice	slice,int
+sdbeginsxq	slice,slice	slice,int
+schkbits	slice,int	-
+schkrefs	slice,int	-
+schkbitrefs	slice,int,int	-
+schkbitsq	slice,int	int
+schkrefsq	slice,int	int
+schkbitrefsq	slice,int,int	int
+sbits	slice	int
+srefs	slice	int
+sbitrefs	slice	int,int
+sdepth	slice	int
+sempty	slice	int
+sdempty	slice	int
+srempty	slice	int
+sdfirst	slice	int
+sdeq	slice,slice	int
+sdlexcmp	slice,slice	int
+sdpfx	slice,slice	int
+sdpfxrev	slice,slice	int
+sdppfx	slice,slice	int
+sdppfxrev	slice,slice	int
+sdsfx	slice,slice	int
+sdsfxrev	slice,slice	int
+sdpsfx	slice,slice	int
+sdpsfxrev	slice,slice	int
+sdcntlead0	slice	int
+sdcntlead1	slice	int
+sdcnttrail0	slice	int
+sdcnttrail1	slice	int
+cdepth	cell or null	int
+cdepthi	cell	int
+cdepthix	cell,int	int
+clevel	cell	int
+clevelmask	cell	int
+chashi	cell	int
+chashix	cell,int	int
+cdatasize	cell or null,int	int,int,int
+sdatasize	slice,int	int,int,int
+cdatasizeq	cell or null,int	int,int,int,int; int
+sdatasizeq	slice,int	int,int,int,int; int
+pushref	-	cell
+pushrefslice	-	slice
+pushslice	-	slice
+pushslice_refs	-	slice
+pushslice_long	-	slice
+now	-	int
+blocklt	-	int
+ltime	-	int
+prevblocksinfotuple	-	tuple
+prevmcblocks	-	tuple
+prevkeyblock	-	tuple
+prevmcblocks_100	-	tuple
+myaddr	-	slice
+mycode	-	cell
+balance	-	tuple
+getextrabalance	int	int
+storagefees	-	int
+duepayment	-	int
+getprecompiledgas	-	null
+incomingvalue	-	tuple
+inmsgparams	-	tuple
+inmsg_bounce	-	int
+inmsg_bounced	-	int
+inmsg_src	-	slice
+inmsg_fwdfee	-	int
+inmsg_lt	-	int
+inmsg_utime	-	int
+inmsg_origvalue	-	int
+inmsg_value	-	int
+inmsg_valueextra	-	null
+inmsg_stateinit	-	null
+inmsgparam	-	int
+configroot	-	cell
+configdict	-	cell,int
+configparam	int	cell,int; int
+configoptparam	int	cell or null
+unpackedconfigtuple	-	tuple
+globalid	-	int
+getgasfee	int,int	int
+getgasfeesimple	int,int	int
+getstoragefee	int,int,int,int	int
+getforwardfee	int,int,int	int
+getforwardfeesimple	int,int,int	int
+getoriginalfwdfee	int,int	int
+getparam	-	int
+getparamlong	-	int or slice
+getparamlong2	-	int
+randu256	-	int
+rand	int	int
+randseed	-	int
+setrand	int	-
+addrand	int	-
+accept	-	-
+setgaslimit	int	-
+gasconsumed	-	int
+commit	-	-
+getglob	-	int or null
+getglobvar	int	int or tuple or null
+setglob	any	-
+setglobvar	any,int	-
+setcp	-	-
+setcp_short	-	fails
+setcpx	int	-
+condsel	int,any,any	any
+condselchk	int,int or cell or slice,int or cell or slice	int or cell or slice or builder or tuple or cont
+throwif_short	int	-
+throwif	int	-
+throwargif	any,int	-
+throwanyif	int,int	-
+throwarganyif	any,int,int	-
+throwifnot_short	int	-
+throwifnot	int	-
+throwargifnot	any,int	-
+throwanyifnot	int,int	-
+throwarganyifnot	any,int,int	-
+bless	slice	cont
+setnumvarargs	cont,int	cont
+setcontctrx	cell or tuple or cont,cont,int	cont
+hashcu	cell	int
+hashsu	slice	int
+hashbu	builder	int
+sha256u	slice	int
+hashext	slice or builder,slice or builder,int	int or tuple
+hashextr	slice or builder,slice or builder,int	int or tuple
+hashexta	builder,slice or builder,slice or builder,int	builder
+hashextar	builder,slice or builder,slice or builder,int	builder
+chksignu	int,slice,int	int
+chksigns	slice,slice,int	int
+p256_chksignu	int,slice,slice	int
+p256_chksigns	slice,slice,slice	int
+ecrecover	int,int,int,int	int,int,int,int; int
+secp256k1_xonly_pubkey_tweak_add	int,int	int,int,int,int; int
+rist255_fromhash	int,int	int
+rist255_validate	int	-
+rist255_add	int,int	int
+rist255_sub	int,int	int
+rist255_mul	int,int	int
+rist255_mulbase	int	int
+rist255_pushl	-	int
+rist255_qvalidate	int	int
+rist255_qadd	int,int	int,int; int
+rist255_qsub	int,int	int,int; int
+rist255_qmul	int,int	int,int; int
+rist255_qmulbase	int	int,int
+bls_verify	slice,slice,slice	int
+bls_g1_add	slice,slice	slice
+bls_g1_sub	slice,slice	slice
+bls_g1_neg	slice	slice
+bls_g1_mul	slice,int	slice
+bls_g1_zero	-	slice
+bls_map_to_g1	slice	slice
+bls_g1_ingroup	slice	int
+bls_g1_iszero	slice	int
+bls_g2_add	slice,slice	slice
+bls_g2_sub	slice,slice	slice
+bls_g2_neg	slice	slice
+bls_g2_mul	slice,int	slice
+bls_g2_zero	-	slice
+bls_map_to_g2	slice	slice
+bls_g2_ingroup	slice	int
+bls_g2_iszero	slice	int
+bls_pushr	-	int
+debugstr	-	-
+debug	-	-
+debug_1	-	-
+debug_2	-	-
+dictget	slice,cell or null,int	slice,int; int
+dictiget	int,cell or null,int	slice,int; int
+dictuget	int,cell or null,int	slice,int; int
+dictgetref	slice,cell or null,int	cell,int; int
+dictigetref	int,cell or null,int	cell,int; int
+dictugetref	int,cell or null,int	cell,int; int
+dictgetoptref	slice,cell or null,int	null
+dictigetoptref	int,cell or null,int	null
+dictugetoptref	int,cell or null,int	null
+dictset	slice,slice,cell or null,int	cell
+dictiset	slice,int,cell or null,int	cell
+dictuset	slice,int,cell or null,int	cell
+dictsetref	cell,slice,cell or null,int	cell
+dictisetref	cell,int,cell or null,int	cell
+dictusetref	cell,int,cell or null,int	cell
+dictsetb	builder,slice,cell or null,int	cell
+dictisetb	builder,int,cell or null,int	cell
+dictusetb	builder,int,cell or null,int	cell
+dictsetget	slice,slice,cell or null,int	cell,slice,int; cell,int
+dictisetget	slice,int,cell or null,int	cell,slice,int; cell,int
+dictusetget	slice,int,cell or null,int	cell,slice,int; cell,int
+dictsetgetref	cell,slice,cell or null,int	cell,cell,int; cell,int
+dictisetgetref	cell,int,cell or null,int	cell,cell,int; cell,int
+dictusetgetref	cell,int,cell or null,int	cell,cell,int; cell,int
+dictsetgetb	builder,slice,cell or null,int	cell,slice,int; cell,int
+dictisetgetb	builder,int,cell or null,int	cell,slice,int; cell,int
+dictusetgetb	builder,int,cell or null,int	cell,slice,int; cell,int
+dictsetgetoptref	cell or null,slice,cell or null,int	cell or null,null
+dictisetgetoptref	cell or null,int,cell or null,int	cell or null,null
+dictusetgetoptref	cell or null,int,cell or null,int	cell or null,null
+dictadd	slice,slice,cell or null,int	cell,int
+dictiadd	slice,int,cell or null,int	cell,int
+dictuadd	slice,int,cell or null,int	cell,int
+dictaddref	cell,slice,cell or null,int	cell,int
+dictiaddref	cell,int,cell or null,int	cell,int
+dictuaddref	cell,int,cell or null,int	cell,int
+dictaddb	builder,slice,cell or null,int	cell,int
+dictiaddb	builder,int,cell or null,int	cell,int
+dictuaddb	builder,int,cell or null,int	cell,int
+dictaddget	slice,slice,cell or null,int	cell,slice,int; cell,int
+dictiaddget	slice,int,cell or null,int	cell,slice,int; cell,int
+dictuaddget	slice,int,cell or null,int	cell,slice,int; cell,int
+dictaddgetref	cell,slice,cell or null,int	cell,cell,int; cell,int
+dictiaddgetref	cell,int,cell or null,int	cell,cell,int; cell,int
+dictuaddgetref	cell,int,cell or null,int	cell,cell,int; cell,int
+dictaddgetb	builder,slice,cell or null,int	cell,slice,int; cell,int
+dictiaddgetb	builder,int,cell or null,int	cell,slice,int; cell,int
+dictuaddgetb	builder,int,cell or null,int	cell,slice,int; cell,int
+dictreplace	slice,slice,cell or null,int	cell or null,int
+dictireplace	slice,int,cell or null,int	cell or null,int
+dictureplace	slice,int,cell or null,int	cell or null,int
+dictreplaceref	cell,slice,cell or null,int	cell or null,int
+dictireplaceref	cell,int,cell or null,int	cell or null,int
+dictureplaceref	cell,int,cell or null,int	cell or null,int
+dictreplaceb	builder,slice,cell or null,int	cell or null,int
+dictireplaceb	builder,int,cell or null,int	cell or null,int
+dictureplaceb	builder,int,cell or null,int	cell or null,int
+dictreplaceget	slice,slice,cell or null,int	cell,slice,int; cell or null,int
+dictireplaceget	slice,int,cell or null,int	cell,slice,int; cell or null,int
+dictureplaceget	slice,int,cell or null,int	cell,slice,int; cell or null,int
+dictreplacegetref	cell,slice,cell or null,int	cell,cell,int; cell or null,int
+dictireplacegetref	cell,int,cell or null,int	cell,cell,int; cell or null,int
+dictureplacegetref	cell,int,cell or null,int	cell,cell,int; cell or null,int
+dictreplacegetb	builder,slice,cell or null,int	cell,slice,int; cell or null,int
+dictireplacegetb	builder,int,cell or null,int	cell,slice,int; cell or null,int
+dictureplacegetb	builder,int,cell or null,int	cell,slice,int; cell or null,int
+dictdel	slice,cell or null,int	cell or null,int
+dictidel	int,cell or null,int	cell or null,int
+dictudel	int,cell or null,int	cell or null,int
+dictdelget	slice,cell or null,int	cell or null,slice,int; cell or null,int
+dictidelget	int,cell or null,int	cell or null,slice,int; cell or null,int
+dictudelget	int,cell or null,int	cell or null,slice,int; cell or null,int
+dictdelgetref	slice,cell or null,int	cell,cell,int; cell or null,int
+dictidelgetref	int,cell or null,int	cell,cell,int; cell or null,int
+dictudelgetref	int,cell or null,int	cell,cell,int; cell or null,int
+dictmin	cell or null,int	slice,slice,int; int
+dictimin	cell or null,int	slice,int,int; int
+dictumin	cell or null,int	slice,int,int; int
+dictminref	cell or null,int	cell,slice,int; int
+dictiminref	cell or null,int	cell,int,int; int
+dictuminref	cell or null,int	cell,int,int; int
+dictmax	cell or null,int	slice,slice,int; int
+dictimax	cell or null,int	slice,int,int; int
+dictumax	cell or null,int	slice,int,int; int
+dictmaxref	cell or null,int	cell,slice,int; int
+dictimaxref	cell or null,int	cell,int,int; int
+dictumaxref	cell or null,int	cell,int,int; int
+dictremmin	cell or null,int	cell or null,slice,slice,int; null,int
+dictiremmin	cell or null,int	cell or null,slice,int,int; null,int
+dicturemmin	cell or null,int	cell or null,slice,int,int; null,int
+dictremminref	cell or null,int	cell,cell,slice,int; null,int
+dictiremminref	cell or null,int	cell,cell,int,int; null,int
+dicturemminref	cell or null,int	cell,cell,int,int; null,int
+dictremmax	cell or null,int	cell or null,slice,slice,int; null,int
+dictiremmax	cell or null,int	cell or null,slice,int,int; null,int
+dicturemmax	cell or null,int	cell or null,slice,int,int; null,int
+dictremmaxref	cell or null,int	cell,cell,slice,int; null,int
+dictiremmaxref	cell or null,int	cell,cell,int,int; null,int
+dicturemmaxref	cell or null,int	cell,cell,int,int; null,int
+dictgetnext	slice,cell or null,int	slice,slice,int; int
+dictigetnext	int,cell or null,int	slice,int,int; int
+dictugetnext	int,cell or null,int	slice,int,int; int
+dictgetnexteq	slice,cell or null,int	slice,slice,int; int
+dictigetnexteq	int,cell or null,int	slice,int,int; int
+dictugetnexteq	int,cell or null,int	slice,int,int; int
+dictgetprev	slice,cell or null,int	slice,slice,int; int
+dictigetprev	int,cell or null,int	slice,int,int; int
+dictugetprev	int,cell or null,int	slice,int,int; int
+dictgetpreveq	slice,cell or null,int	slice,slice,int; int
+dictigetpreveq	int,cell or null,int	slice,int,int; int
+dictugetpreveq	int,cell or null,int	slice,int,int; int
+subdictget	slice,int,cell or null,int	cell or null
+subdictiget	int,int,cell or null,int	cell or null
+subdictuget	int,int,cell or null,int	cell or null
+subdictrpget	slice,int,cell or null,int	cell or null
+subdictirpget	int,int,cell or null,int	cell or null
+subdicturpget	int,int,cell or null,int	cell or null
+stdict	cell or null,builder	builder
+lddict	slice	cell or null,slice
+plddict	slice	cell or null
+lddictq	slice	cell or null,slice,int; slice,int
+plddictq	slice	cell or null,int; int
+lddicts	slice	slice,slice
+plddicts	slice	slice
+skipdict	slice	slice
+pfxdictset	slice,slice,cell or null,int	cell or null,int
+pfxdictadd	slice,slice,cell or null,int	cell or null,int
+pfxdictreplace	slice,slice,cell or null,int	cell or null,int
+pfxdictdel	slice,cell or null,int	cell or null,int
+pfxdictget	slice,cell,int	slice,slice,slice
+pfxdictgetq	slice,cell or null,int	slice,slice,slice,int; slice,int
+sendrawmsg	cell,int	-
+sendmsg	cell,int	int
+rawreserve	int,int	-
+rawreservex	int,cell or null,int	-
+setcode	cell	-
+setlibcode	cell,int	-
+changelib	int,int	-
+parsemsgaddr	slice	tuple
+parsemsgaddrq	slice	tuple,int; int
+rewritestdaddr	slice	int,int
+rewritestdaddrq	slice	int,int,int; int
+rewritevaraddr	slice	int,slice
+rewritevaraddrq	slice	int,slice,int; int
+tuple	any,any	tuple
+tuplevar	any,any,int	tuple
+untuple	tuple	int or null,int or null
+unpackfirst	tuple	int or tuple or null,int or tuple or null
+index	tuple	int or tuple or null
+indexvar	tuple,int	int or tuple or null
+indexq	tuple or null	int or tuple or null
+indexvarq	tuple or null,int	int or tuple or null
+index2	tuple	int or tuple
+index3	tuple	int
+last	tuple	int or tuple or null
+setindex	tuple,any	tuple
+setindexvar	tuple,any,int	tuple
+setindexq	tuple or null,any	tuple or null
+setindexvarq	tuple or null,any,int	tuple or null
+tpush	tuple,any	tuple
+tpop	tuple	tuple,int or tuple or null
+tlen	tuple	int
+qtlen	any	int
+istuple	any	int
+isnull	any	int
+pushnull	-	null

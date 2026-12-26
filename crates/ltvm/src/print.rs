@@ -47,6 +47,10 @@
 //! after the values. `f0` and `b0` are places, not names: they shift when
 //! something is inserted before them.
 //!
+//! With [`print_typed`] every value has its type where it is made: `v3: int, v4:
+//! slice = ldu v1, 32`. A value of type `never` is one that never is: nothing
+//! comes to where it would be made.
+//!
 //! # What to rely on
 //!
 //! - Every field of the module is seen in the text, and nothing is added.
@@ -73,13 +77,29 @@ use ltvm_cell::Kind;
 use crate::{
     block::{Block, BlockId, ErrorCode, Exit, ExitCode, Reason, Target, Value},
     data::{Cell, CellId, Data},
+    infer::Types,
     inst::{Immediate, Inst},
-    module::{Coverage, Draft, Function, FunctionId},
+    module::{Coverage, Draft, Function, FunctionId, Module},
 };
+
+/// The text of a value where it is made.
+type Made<'a> = &'a dyn Fn(Value) -> String;
 
 /// Shows everything a draft holds, one instruction a line. Never fails.
 #[must_use]
 pub fn print(draft: &Draft) -> String {
+    draft_text(draft, |_, value| value_text(value))
+}
+
+/// The same, with the type of every value.
+#[must_use]
+pub fn print_typed(module: &Module, types: &Types) -> String {
+    draft_text(module.draft(), |function, value| {
+        format!("{}: {}", value_text(value), types.of(function, value))
+    })
+}
+
+fn draft_text(draft: &Draft, made: impl Fn(FunctionId, Value) -> String) -> String {
     let Draft {
         functions,
         cells,
@@ -91,7 +111,9 @@ pub fn print(draft: &Draft) -> String {
         texts.push(lines.map(|(place, cell)| cell_text(place, cell)).collect());
     }
     let functions = functions.iter().enumerate();
-    texts.extend(functions.map(|(place, function)| function_text(place, function)));
+    texts.extend(functions.map(|(place, function)| {
+        function_text(place, function, &|value| made(FunctionId(place), value))
+    }));
     match coverage {
         Coverage::Full => {}
         Coverage::Partial => texts.push(String::from("unknown methods\n")),
@@ -111,7 +133,7 @@ fn cell_text(place: usize, cell: &Cell) -> String {
     format!("cell{place} = {kind}{}\n", data_text(data))
 }
 
-fn function_text(place: usize, function: &Function) -> String {
+fn function_text(place: usize, function: &Function, made: Made<'_>) -> String {
     let Function { method, blocks } = function;
     let number = match method {
         Some(MethodId(number)) => format!(" = method {number}"),
@@ -120,25 +142,26 @@ fn function_text(place: usize, function: &Function) -> String {
     let body: String = blocks
         .iter()
         .enumerate()
-        .map(|(block_place, block)| block_text(block_place, block))
+        .map(|(block_place, block)| block_text(block_place, block, made))
         .collect();
     format!("fn f{place}{number} {{\n{body}}}\n")
 }
 
-fn block_text(place: usize, block: &Block) -> String {
+fn block_text(place: usize, block: &Block, made: Made<'_>) -> String {
     let Block {
         params,
         body,
         exit,
         handler,
     } = block;
-    let mut text = format!("b{place}({})", values_text(params));
+    let mut text = format!("b{place}({})", made_text(params, made));
     if let Some(handler) = handler {
         text.push_str(" catch ");
         text.push_str(&target_text(handler));
     }
     text.push_str(":\n");
-    let lines = body.iter().map(inst_text).chain([exit_text(exit)]);
+    let insts = body.iter().map(|inst| inst_text(inst, made));
+    let lines = insts.chain([exit_text(exit)]);
     for line in lines {
         text.push_str("    ");
         text.push_str(&line);
@@ -147,7 +170,7 @@ fn block_text(place: usize, block: &Block) -> String {
     text
 }
 
-fn inst_text(inst: &Inst) -> String {
+fn inst_text(inst: &Inst, made: Made<'_>) -> String {
     let Inst {
         op,
         args,
@@ -156,7 +179,7 @@ fn inst_text(inst: &Inst) -> String {
     } = inst;
     let mut text = String::new();
     if !results.is_empty() {
-        text.push_str(&values_text(results));
+        text.push_str(&made_text(results, made));
         text.push_str(" = ");
     }
     text.push_str(op.name());
@@ -197,7 +220,7 @@ fn exit_text(exit: &Exit) -> String {
             target_text(again),
             target_text(after)
         ),
-        Exit::Either { inst, yes, no } => fork_text(&inst_text(inst), yes, no),
+        Exit::Either { inst, yes, no } => fork_text(&inst_text(inst, &value_text), yes, no),
         Exit::Method {
             number,
             values,
@@ -249,6 +272,10 @@ fn with_values(text: &str, between: &str, values: &[Value]) -> String {
     } else {
         format!("{text}{between}{}", values_text(values))
     }
+}
+
+fn made_text(values: &[Value], made: Made<'_>) -> String {
+    list_text(values.iter().copied().map(made))
 }
 
 fn values_text(values: &[Value]) -> String {

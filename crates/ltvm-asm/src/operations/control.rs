@@ -100,6 +100,7 @@ use crate::{
         Layout::{CodeRef, Register},
         number,
     },
+    value::{ANY, CELL, CONT, INT, SLICE, TUPLE},
 };
 
 ops! {
@@ -248,10 +249,10 @@ ops! {
 
     /// Of the two top values leaves the lower one if the number under them is
     /// not zero, else the top one.
-    CONDSEL = 0xE304, 16, "condsel", [], 3 -> 1;
+    CONDSEL = 0xE304, 16, "condsel", [], (INT, ANY, ANY) -> (ANY);
     /// The same, but fails with exit code 7 if the values are of different
     /// types.
-    CONDSELCHK = 0xE305, 16, "condselchk", [], 3 -> 1;
+    CONDSELCHK = 0xE305, 16, "condselchk", [], (INT, ANY, ANY) -> (ANY);
 
     /// Calls the code on top as many times as the number under it says.
     REPEAT = 0xE4, 8, "repeat", [],
@@ -323,29 +324,29 @@ ops! {
     THROWARGANY = 0xF2F1, 16, "throwargany", [],
         does throw(2, Source::Stack);
     /// Fails with an error code up to 63 if the top number is not zero.
-    THROWIF_SHORT = 0x3C9, 10, "throwif_short", [number(6)], 1 -> 0;
+    THROWIF_SHORT = 0x3C9, 10, "throwif_short", [number(6)], (INT) -> ();
     /// Fails with an error code up to 2047 if the top number is not zero.
-    THROWIF = 0x1E5A, 13, "throwif", [number(11)], 1 -> 0;
+    THROWIF = 0x1E5A, 13, "throwif", [number(11)], (INT) -> ();
     /// The same, and throws the value under that number along. If it does not
     /// fail, the value is dropped.
-    THROWARGIF = 0x1E5B, 13, "throwargif", [number(11)], 2 -> 0;
+    THROWARGIF = 0x1E5B, 13, "throwargif", [number(11)], (ANY, INT) -> ();
     /// Fails with the error code under the top if the top number is not zero.
-    THROWANYIF = 0xF2F2, 16, "throwanyif", [], 2 -> 0;
+    THROWANYIF = 0xF2F2, 16, "throwanyif", [], (INT, INT) -> ();
     /// The same, and throws the value under both along. If it does not fail,
     /// the value is dropped.
-    THROWARGANYIF = 0xF2F3, 16, "throwarganyif", [], 3 -> 0;
+    THROWARGANYIF = 0xF2F3, 16, "throwarganyif", [], (ANY, INT, INT) -> ();
     /// Fails with an error code up to 63 if the top number is zero.
-    THROWIFNOT_SHORT = 0x3CA, 10, "throwifnot_short", [number(6)], 1 -> 0;
+    THROWIFNOT_SHORT = 0x3CA, 10, "throwifnot_short", [number(6)], (INT) -> ();
     /// Fails with an error code up to 2047 if the top number is zero.
-    THROWIFNOT = 0x1E5C, 13, "throwifnot", [number(11)], 1 -> 0;
+    THROWIFNOT = 0x1E5C, 13, "throwifnot", [number(11)], (INT) -> ();
     /// The same, and throws the value under that number along. If it does not
     /// fail, the value is dropped.
-    THROWARGIFNOT = 0x1E5D, 13, "throwargifnot", [number(11)], 2 -> 0;
+    THROWARGIFNOT = 0x1E5D, 13, "throwargifnot", [number(11)], (ANY, INT) -> ();
     /// Fails with the error code under the top if the top number is zero.
-    THROWANYIFNOT = 0xF2F4, 16, "throwanyifnot", [], 2 -> 0;
+    THROWANYIFNOT = 0xF2F4, 16, "throwanyifnot", [], (INT, INT) -> ();
     /// The same, and throws the value under both along. If it does not fail,
     /// the value is dropped.
-    THROWARGANYIFNOT = 0xF2F5, 16, "throwarganyifnot", [], 3 -> 0;
+    THROWARGANYIFNOT = 0xF2F5, 16, "throwarganyifnot", [], (ANY, INT, INT) -> ();
 
     /// Calls the lower of two codes. If it fails, calls the top one with the
     /// thrown value and the error code on its stack.
@@ -356,7 +357,7 @@ ops! {
     TRYARGS = 0xF3, 8, "tryargs", [number(4), number(4)];
 
     /// Makes code out of a slice.
-    BLESS = 0xED1E, 16, "bless", [], 1 -> 1;
+    BLESS = 0xED1E, 16, "bless", [], (SLICE) -> (CONT);
     /// The same, and puts so many values from under the slice into it. How many
     /// more it will take when it runs comes second, `-1` for all.
     BLESSARGS = 0xEE, 8, "blessargs", [number(4), number(4).least(-1)];
@@ -371,7 +372,7 @@ ops! {
         does Effect::Control(Control::Change(Change::Give(Counts::Stack)));
     /// Sets how many more values the code will take when it runs. The number is
     /// on top, `-1` for all.
-    SETNUMVARARGS = 0xED12, 16, "setnumvarargs", [], 2 -> 1;
+    SETNUMVARARGS = 0xED12, 16, "setnumvarargs", [], (CONT, INT) -> (CONT);
     /// Leaves only so many values. The others wait in `c0` and come back after
     /// the return.
     RETURNARGS = 0xED0, 12, "returnargs", [number(4)];
@@ -403,7 +404,7 @@ ops! {
     SETCONTCTR = 0xED6, 12, "setcontctr", [Register],
         does Effect::Control(Control::Change(Change::WriteRegister));
     /// The same. The number of the register lies over the code.
-    SETCONTCTRX = 0xEDE2, 16, "setcontctrx", [], 3 -> 1;
+    SETCONTCTRX = 0xEDE2, 16, "setcontctrx", [], (CONT.or(CELL).or(TUPLE), CONT, INT) -> (CONT);
     /// Makes the return to `c0` set a register to the value on top.
     SETRETCTR = 0xED7, 12, "setretctr", [Register];
     /// Makes the return to `c1` set a register to the value on top.

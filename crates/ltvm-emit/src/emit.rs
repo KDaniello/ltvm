@@ -31,7 +31,7 @@ use alloc::{
 
 use ltvm::{Block, BlockId, Coverage, Draft, Exit, Function, FunctionId, Immediate, Module};
 use ltvm_asm::{
-    Body, BodyId, Code, Command, End, Method, Methods, Operand, Register, cell, context, control,
+    Body, BodyId, Code, Command, End, Method, Methods, Operand, Register, cell, control,
 };
 
 use crate::{
@@ -69,7 +69,9 @@ pub fn emit(module: &Module) -> Result<Code, Error> {
             *own = body;
         }
     }
-    if functions.iter().any(calls) && !functions.first().is_some_and(is_dispatcher) {
+    // A call can go through the entry if it only looks for a method: `c3` holds
+    // it from the start.
+    if functions.iter().any(calls) && !functions.first().is_some_and(Function::is_dispatcher) {
         set_dispatcher(&mut bodies);
     }
     Ok(Code {
@@ -199,23 +201,6 @@ fn calls(function: &Function) -> bool {
             Immediate::Number(_) | Immediate::Slice(_) | Immediate::Cell(_) => false,
         })
     })
-}
-
-/// Whether the function does nothing before it goes to a method. Then a call
-/// can go through it, for `c3` holds it from the start.
-fn is_dispatcher(entry: &Function) -> bool {
-    let [Block { body, exit, .. }, ..] = entry.blocks.as_slice() else {
-        return false;
-    };
-    let Exit::Method { number, values, .. } = exit else {
-        return false;
-    };
-    let params = entry.blocks.first().map(|block| &block.params);
-    let is_whole = params.is_some_and(|params| {
-        let given = values.iter().chain([number]);
-        params.iter().eq(given)
-    });
-    is_whole && body.iter().all(|inst| inst.op == context::SETCP)
 }
 
 /// Puts code that only looks for a method into `c3` before all the rest.

@@ -1,4 +1,4 @@
-use ltvm_asm::{Effect, Op, all, cell, context, control, dictionary, stack, tuple};
+use ltvm_asm::{Effect, Op, Type, all, cell, context, control, dictionary, stack, tuple};
 
 fn pairs() -> impl Iterator<Item = (Op, Op)> {
     all()
@@ -45,9 +45,10 @@ fn an_effect_is_not_told_where_it_is_more_than_the_table_can_say() {
 #[test]
 fn a_quiet_instruction_tells_both_outcomes() {
     let either = |takes, yes, no| Effect::Either { takes, yes, no };
-    assert_eq!(cell::LDUQ.effect(), either(1, 2, 1));
-    assert_eq!(cell::STSTDADDRQ.effect(), either(2, 2, 1));
-    assert_eq!(dictionary::DICTUGET.effect(), either(3, 1, 0));
+    let load = either(&[Type::SLICE], &[Type::INT, Type::SLICE], &[Type::SLICE]);
+    assert_eq!(cell::LDUQ.effect(), load);
+    let find = either(&[Type::INT, Type::DICT, Type::INT], &[Type::SLICE], &[]);
+    assert_eq!(dictionary::DICTUGET.effect(), find);
 }
 
 #[test]

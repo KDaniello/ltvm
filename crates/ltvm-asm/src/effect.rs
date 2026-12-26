@@ -33,7 +33,7 @@
 //! stbq   2 -> 2 or 1       b b' -1     or  b 0
 //! ```
 
-use crate::{code::Operand, layout::Layout};
+use crate::{code::Operand, layout::Layout, value::Type};
 
 pub(crate) const FIRST: Amount = Amount::Operand(0);
 pub(crate) const SECOND: Amount = Amount::Operand(1);
@@ -45,17 +45,29 @@ pub(crate) const THERE: Source = Source::Operand(1);
 /// What becomes of the stack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
-    /// Takes so many values from the top and puts so many new ones there.
-    Fixed { takes: u8, gives: u8 },
+    /// Takes these values from the top and puts new ones there. The last one is
+    /// the top.
+    Fixed {
+        takes: &'static [Type],
+        gives: &'static [Type],
+    },
     /// The same, but one of the numbers is an operand.
-    Counted { takes: Amount, gives: Amount },
-    /// Takes a number from the top, so many values under it, and `under` more
-    /// that lie deeper. An operand of 255 stands for a second number, which is
-    /// taken first.
-    Gathered { under: u8, gives: u8 },
-    /// Takes so many values. Then puts either `yes` new ones and `-1` above
-    /// them, or `no` new ones and `0`.
-    Either { takes: u8, yes: u8, no: u8 },
+    Counted { takes: Many, gives: Many },
+    /// Takes a number from the top, so many values under it, and `under` that
+    /// lie deeper. An operand of 255 stands for a second number, which is taken
+    /// first.
+    Gathered {
+        under: &'static [Type],
+        each: Type,
+        gives: &'static [Type],
+    },
+    /// Takes these values. Then puts either `yes` and `-1` above them, or `no`
+    /// and `0`.
+    Either {
+        takes: &'static [Type],
+        yes: &'static [Type],
+        no: &'static [Type],
+    },
     /// Looks at the number on top. If it is as `when` tells, puts so many nulls
     /// under it and `under` more values.
     Nulls { count: u8, when: When, under: u8 },
@@ -65,6 +77,13 @@ pub enum Effect {
     Moves(&'static [Move]),
     /// Something else, and the table does not tell what.
     Undescribed,
+}
+
+/// Several values of one type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Many {
+    pub count: Amount,
+    pub each: Type,
 }
 
 /// How an instruction steers the machine. What `c0` to `c3` are for is told in
@@ -238,7 +257,9 @@ impl Effect {
     pub(crate) const fn fits(self, layout: &[Layout]) -> bool {
         match self {
             Self::Moves(moves) => stay_on_stack(moves, layout),
-            Self::Counted { takes, gives } => takes.is_count(layout) && gives.is_count(layout),
+            Self::Counted { takes, gives } => {
+                takes.count.is_count(layout) && gives.count.is_count(layout)
+            }
             Self::Control(control) => control.fits(layout),
             Self::Fixed { .. }
             | Self::Gathered { .. }
@@ -380,12 +401,16 @@ pub(crate) const fn nulls(count: u8, when: When, under: u8) -> Effect {
     Effect::Nulls { count, when, under }
 }
 
-pub(crate) const fn gathered(under: u8, gives: u8) -> Effect {
-    Effect::Gathered { under, gives }
+pub(crate) const fn gathered(under: &'static [Type], each: Type, gives: &'static [Type]) -> Effect {
+    Effect::Gathered { under, each, gives }
 }
 
-pub(crate) const fn counted(takes: Amount, gives: Amount) -> Effect {
+pub(crate) const fn counted(takes: Many, gives: Many) -> Effect {
     Effect::Counted { takes, gives }
+}
+
+pub(crate) const fn many(count: Amount, each: Type) -> Many {
+    Many { count, each }
 }
 
 /// A place, written as the machine names it.

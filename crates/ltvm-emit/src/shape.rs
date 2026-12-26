@@ -368,21 +368,21 @@ impl Shaper<'_> {
         } else {
             (yes, no)
         };
-        self.put_arm(&mut long, short, forms);
+        self.put_arm(&mut long, short, &forms);
         long
     }
 
     /// Calls one arm or the other. Both come back.
     fn put_arms(&mut self, piece: &mut Piece, yes: Piece, no: Piece) {
         if no.is_empty() {
-            self.put_arm(piece, yes, [control::IF, control::IF, control::IFREF]);
+            self.put_arm(piece, yes, &[control::IF, control::IF, control::IFREF]);
             return;
         }
         if yes.is_empty() {
             self.put_arm(
                 piece,
                 no,
-                [control::IFNOT, control::IFNOT, control::IFNOTREF],
+                &[control::IFNOT, control::IFNOT, control::IFNOTREF],
             );
             return;
         }
@@ -410,8 +410,8 @@ impl Shaper<'_> {
 
     /// Runs one arm. The forms are for no code, for code that is carried, and
     /// for code in a cell.
-    fn put_arm(&mut self, piece: &mut Piece, arm: Piece, forms: [Op; 3]) {
-        let [empty, carried, referred] = forms;
+    fn put_arm(&mut self, piece: &mut Piece, arm: Piece, forms: &[Op; 3]) {
+        let [empty, carried, referred] = *forms;
         if arm.is_empty() && empty != carried {
             self.put(piece, bare(empty));
             return;

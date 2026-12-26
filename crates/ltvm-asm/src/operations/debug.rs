@@ -31,12 +31,12 @@ ops! {
     STRDUMP = 0xFE14, 16, "strdump", [],
         does Moves(&[]);
     /// Prints a text written into the code, of up to 16 bytes.
-    DEBUGSTR = 0xFEF, 12, "debugstr", [Text], 0 -> 0;
+    DEBUGSTR = 0xFEF, 12, "debugstr", [Text], () -> ();
 
     /// Does nothing. The number may be from 1 to 19.
-    DEBUG = 0xFE, 8, "debug", [number(8).within(0x01, 0x13)], 0 -> 0;
+    DEBUG = 0xFE, 8, "debug", [number(8).within(0x01, 0x13)], () -> ();
     /// The same for a number from 21 to 31.
-    DEBUG_1 = 0xFE, 8, "debug_1", [number(8).within(0x15, 0x1F)], 0 -> 0;
+    DEBUG_1 = 0xFE, 8, "debug_1", [number(8).within(0x15, 0x1F)], () -> ();
     /// The same for a number from 48 to 239.
-    DEBUG_2 = 0xFE, 8, "debug_2", [number(8).within(0x30, 0xEF)], 0 -> 0;
+    DEBUG_2 = 0xFE, 8, "debug_2", [number(8).within(0x30, 0xEF)], () -> ();
 }

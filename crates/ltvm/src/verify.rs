@@ -296,7 +296,7 @@ impl<'a> Checker<'a> {
             return;
         };
         let counts = Counts {
-            takes: usize::from(takes),
+            takes: takes.len(),
             gives: 0,
         };
         self.check_counts(at, inst, &counts);
@@ -306,15 +306,15 @@ impl<'a> Checker<'a> {
     fn check_inst(&mut self, scope: &Scope<'_>, at: Spotted, inst: &Inst) {
         let known = |takes: usize, gives: usize| Counts { takes, gives };
         let counts = match inst.op.effect() {
-            Effect::Fixed { takes, gives } => Some(known(takes.into(), gives.into())),
+            Effect::Fixed { takes, gives } => Some(known(takes.len(), gives.len())),
             Effect::Counted { takes, gives } => {
-                let takes = count_in(takes, &inst.immediates);
-                let gives = count_in(gives, &inst.immediates);
+                let takes = count_in(takes.count, &inst.immediates);
+                let gives = count_in(gives.count, &inst.immediates);
                 takes.zip(gives).map(|(takes, gives)| known(takes, gives))
             }
-            Effect::Gathered { under, gives } => {
-                self.check_gathered(scope, at, inst, usize::from(under));
-                Some(known(inst.args.len(), gives.into()))
+            Effect::Gathered { under, gives, .. } => {
+                self.check_gathered(scope, at, inst, under.len());
+                Some(known(inst.args.len(), gives.len()))
             }
             Effect::Control(Control::CallMethod) => {
                 self.check_call(at, inst);
@@ -571,7 +571,7 @@ fn made_by(exit: &Exit, target: &Target) -> Option<usize> {
         return None;
     };
     let is_yes = core::ptr::eq(yes, target);
-    Some(usize::from(if is_yes { more } else { less }))
+    Some(if is_yes { more } else { less }.len())
 }
 
 fn called_by(inst: &Inst) -> Option<FunctionId> {

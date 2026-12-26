@@ -262,27 +262,28 @@ impl<'p, 'a> Path<'p, 'a> {
         match command.op.effect() {
             Effect::Moves(moves) => self.state.stack.shuffle(moves, operands),
             Effect::Fixed { takes, gives } => {
-                self.inst(command, usize::from(takes), usize::from(gives))?;
+                self.inst(command, takes.len(), gives.len())?;
             }
             Effect::Counted { takes, gives } => {
-                let (takes, gives) = (takes.count_in(operands), gives.count_in(operands));
+                let takes = takes.count.count_in(operands);
+                let gives = gives.count.count_in(operands);
                 self.inst(command, takes, gives)?;
             }
-            Effect::Gathered { under, gives } => {
+            Effect::Gathered { under, gives, .. } => {
                 let undescribed = Halt::Stop(Reason::UndescribedInstruction(command.op));
                 let count = self.state.stack.slots().last().copied();
                 let count = count.and_then(|count| self.constant(count));
                 let count = count.and_then(|(count, _)| usize::try_from(count).ok());
                 let is_second = operands.first() == Some(&Operand::Number(Int::from(255)));
                 let count = count.filter(|_| !is_second).ok_or(undescribed)?;
-                self.inst(command, 1 + count + usize::from(under), usize::from(gives))?;
+                self.inst(command, 1 + count + under.len(), gives.len())?;
             }
             Effect::Either { takes, yes, no } => {
-                let inst = self.take(command, usize::from(takes))?;
+                let inst = self.take(command, takes.len())?;
                 return Ok(Some(Exit::Either {
                     inst,
-                    yes: self.outcome(yes, -1),
-                    no: self.outcome(no, 0),
+                    yes: self.outcome(yes.len(), -1),
+                    no: self.outcome(no.len(), 0),
                 }));
             }
             Effect::Nulls { count, when, under } => return self.nulls(count, when, under),
@@ -485,14 +486,14 @@ impl<'p, 'a> Path<'p, 'a> {
     }
 
     /// The block after an instruction that has left so many values and a flag.
-    fn outcome(&mut self, gives: u8, flag: i64) -> Target {
+    fn outcome(&mut self, gives: usize, flag: i64) -> Target {
         let mut state = self.state.clone();
         for _ in 0..gives {
             state.stack.push(Slot::Value(self.sketch.new_value()));
         }
         state.stack.push(Slot::Number(flag));
         let mut target = self.target(state, self.next);
-        target.args.truncate(target.args.len() - usize::from(gives));
+        target.args.truncate(target.args.len() - gives);
         target
     }
 

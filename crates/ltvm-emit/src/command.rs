@@ -3,7 +3,7 @@
 use alloc::{vec, vec::Vec};
 
 use ltvm::Inst;
-use ltvm_asm::{Command, Control, Effect, Op, Operand, Register, arithmetic, control};
+use ltvm_asm::{Command, Control, Effect, Op, Operand, Register, control};
 
 /// Calls the code on top with so many values. The others are out of its reach.
 /// It gives back so many, or all that it has. None if a number does not fit.
@@ -51,13 +51,7 @@ fn small(counts: [Option<usize>; 2]) -> Option<[i32; 2]> {
 }
 
 pub(crate) fn push_number(number: i32) -> Command {
-    let op = match number {
-        -5..=10 => arithmetic::PUSHINT_4,
-        -0x80..=0x7F => arithmetic::PUSHINT_8,
-        -0x8000..=0x7FFF => arithmetic::PUSHINT_16,
-        _ => arithmetic::PUSHINT_LONG,
-    };
-    numbered(op, number)
+    numbered(Op::pushing(i64::from(number).into()), number)
 }
 
 pub(crate) fn bare(op: Op) -> Command {

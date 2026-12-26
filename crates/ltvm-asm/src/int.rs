@@ -35,6 +35,38 @@ pub struct Int {
 }
 
 impl Int {
+    /// Reads digits, with a minus before them or without. None if there is
+    /// anything else, or if the number takes more than 320 bits.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let negative = text.strip_prefix('-');
+        let digits = negative.unwrap_or(text);
+        if digits.is_empty() {
+            return None;
+        }
+        let mut words = [0_u64; WORDS];
+        for digit in digits.chars() {
+            let mut carry = u64::from(digit.to_digit(10)?);
+            for word in &mut words {
+                (*word, carry) = word.carrying_mul(10, carry);
+            }
+            if carry != 0 {
+                return None;
+            }
+        }
+        let number = Self { words };
+        if number.is_negative() {
+            return None;
+        }
+        Some(if negative.is_some() {
+            Self {
+                words: negated(words),
+            }
+        } else {
+            number
+        })
+    }
+
     /// Writes so many bits after the lowest one. A long number is read this
     /// way, piece by piece. There must be room: 320 bits, the sign included.
     #[must_use]
@@ -95,15 +127,11 @@ impl Int {
 
     /// The number without its sign.
     fn magnitude(self) -> [u64; WORDS] {
-        if !self.is_negative() {
-            return self.words;
+        if self.is_negative() {
+            negated(self.words)
+        } else {
+            self.words
         }
-        let mut carry = true;
-        self.words.map(|word| {
-            let (negated, is_over) = (!word).overflowing_add(u64::from(carry));
-            carry = is_over;
-            negated
-        })
     }
 }
 
@@ -154,6 +182,16 @@ impl fmt::Debug for Int {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Display::fmt(self, out)
     }
+}
+
+/// The number with the other sign.
+fn negated(words: [u64; WORDS]) -> [u64; WORDS] {
+    let mut carry = true;
+    words.map(|word| {
+        let (negated, is_over) = (!word).overflowing_add(u64::from(carry));
+        carry = is_over;
+        negated
+    })
 }
 
 /// Takes the last 19 decimal digits off. It is long division, a word at a time

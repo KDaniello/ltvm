@@ -37,6 +37,26 @@ impl Bits {
         Some(Self { bytes, count })
     }
 
+    /// Reads what is written as TON writes it: `x{AE_}`. None if it is not so.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let digits = text.strip_prefix("x{")?.strip_suffix('}')?;
+        let filled = digits.strip_suffix('_');
+        let mut bits = Self::default();
+        for digit in filled.unwrap_or(digits).chars() {
+            bits.append(u64::from(digit.to_digit(16)?), DIGIT_BITS);
+        }
+        if filled.is_none() {
+            return Some(bits);
+        }
+        // The last one was put there to fill the digit up, with the zeros after it.
+        let mut bytes = bits.bytes.iter().enumerate();
+        let (place, last) = bytes.rfind(|(_, byte)| **byte != 0)?;
+        let zeros = usize::try_from(last.trailing_zeros()).ok()?;
+        let count = place * 8 + 7 - zeros;
+        Self::new(bits.bytes, count)
+    }
+
     /// Writes so many bits at the end, the highest of the number first. No more
     /// than 64 may be written at once, and the number must fit.
     pub fn append(&mut self, number: u64, count: usize) {

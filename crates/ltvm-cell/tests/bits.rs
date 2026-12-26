@@ -45,3 +45,26 @@ fn a_slice_is_copied_from_the_middle_of_a_byte() {
     let part = slice.take_slice(9, 0).expect("12 bits are left");
     assert_eq!(part.to_bits(), bits(&[0xAF, 0x00], 9));
 }
+
+#[test]
+fn bits_are_read_back_as_they_were_written() {
+    let bytes = [0x00, 0x80, 0xFF, 0x01, 0x00];
+    for count in 0..=40 {
+        let bits = bits(&bytes, count);
+        assert_eq!(Bits::parse(&bits.to_string()), Some(bits));
+    }
+    // The one that fills up can be the last of many zeros.
+    assert_eq!(Bits::parse("x{A800_}"), Some(bits(&[0xA0], 4)));
+    assert_eq!(Bits::parse("x{8_}"), Some(Bits::default()));
+    assert_eq!(Bits::parse("x{ab}"), Bits::parse("x{AB}"));
+}
+
+#[test]
+fn what_is_not_written_as_ton_does_is_not_read() {
+    for text in [
+        "", "x", "x{", "x}", "{A}", "x{A", "xA}", "X{A}", "x{G}", "x{_}", "x{0_}", "x{A__}",
+        "x{_A}", "x{A} ", " x{A}", "x{A B}",
+    ] {
+        assert_eq!(Bits::parse(text), None, "{text:?}");
+    }
+}

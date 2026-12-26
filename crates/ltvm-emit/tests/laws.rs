@@ -8,7 +8,7 @@ use std::{fs, path::PathBuf, thread};
 
 use ltvm::{
     Block, BlockId, Draft, Exit, FunctionId, Immediate, Inst, MethodId, Module, Target, Type,
-    Types, Value,
+    Types, Value, WrongText, parse, print,
 };
 use ltvm_asm::{Error, Op, all, assemble, disassemble};
 use ltvm_cell::read;
@@ -151,14 +151,14 @@ fn the_order_of_blocks_does_not_change_the_types() {
     });
 }
 
-#[test]
-fn what_is_checked_never_makes_emit_panic() {
+/// Spoils every contract many times and looks at what the check lets through.
+fn look_at_spoiled(look: impl Fn(&str, &Module) + Sync) {
     let ops: Vec<Op> = all().collect();
     let passed = thread::scope(|scope| {
         let contracts = contracts().into_iter().zip(1..);
         let threads: Vec<_> = contracts
             .map(|((name, draft), start)| {
-                let ops = &ops;
+                let (ops, look) = (&ops, &look);
                 scope.spawn(move || {
                     let mut dice = Dice(start);
                     let mut passed = 0;
@@ -170,17 +170,9 @@ fn what_is_checked_never_makes_emit_panic() {
                         if spoiled == draft {
                             continue;
                         }
-                        let Ok(module) = spoiled.verify() else {
-                            continue;
-                        };
-                        passed += 1;
-                        assert_eq!(kinds(&module), kinds(&turned(&module)), "{name}");
-                        if let Ok(code) = emit(&module) {
-                            // The cells may be too small for it, but no constant
-                            // may turn out to be wrong only now.
-                            let error = assemble(&code).err();
-                            let is_late = matches!(error, Some(Error::WrongOperand { .. }));
-                            assert!(!is_late, "{name}: {error:?}");
+                        if let Ok(module) = spoiled.verify() {
+                            passed += 1;
+                            look(&name, &module);
                         }
                     }
                     (name, passed)
@@ -194,4 +186,74 @@ fn what_is_checked_never_makes_emit_panic() {
     // If the check let nothing through, the law would say nothing.
     let all: usize = passed.iter().map(|(_, passed)| passed).sum();
     assert!(all > 100, "{passed:?}");
+}
+
+#[test]
+fn what_is_checked_never_makes_emit_panic() {
+    look_at_spoiled(|name, module| {
+        assert_eq!(kinds(module), kinds(&turned(module)), "{name}");
+        if let Ok(code) = emit(module) {
+            // The cells may be too small for it, but no constant may turn out to
+            // be wrong only now.
+            let error = assemble(&code).err();
+            let is_late = matches!(error, Some(Error::WrongOperand { .. }));
+            assert!(!is_late, "{name}: {error:?}");
+        }
+    });
+}
+
+#[test]
+fn a_checked_module_is_read_back_from_its_text() {
+    look_at_spoiled(|name, module| {
+        let read = parse(&print(module.draft()));
+        assert_eq!(read.as_ref(), Ok(module.draft()), "{name}");
+    });
+}
+
+/// Puts a sign into the text, or takes a part of it out, or doubles one.
+fn spoil_text(text: &str, dice: &mut Dice) -> String {
+    const SIGNS: [&str; 12] = ["v", "b", " ", ",", "(", ")", "{", "}", "=", "9", "\n", "ж"];
+    let place = dice.next(text.len());
+    let (before, after) = text.split_at_checked(place).unwrap_or((text, ""));
+    let gone = dice.next(9);
+    let (part, rest) = after.split_at_checked(gone).unwrap_or((after, ""));
+    let sign = SIGNS.get(dice.next(SIGNS.len())).expect("there are many");
+    match dice.next(3) {
+        0 => [before, sign, after].concat(),
+        1 => [before, rest].concat(),
+        _ => [before, part, part, rest].concat(),
+    }
+}
+
+#[test]
+fn a_spoiled_text_is_read_or_refused_but_never_makes_it_panic() {
+    let tries = |(name, draft): (String, Draft), start| {
+        let whole = print(&draft);
+        let mut dice = Dice(start);
+        let mut read = 0;
+        for _ in 0..TRIES_PER_CONTRACT {
+            let text = spoil_text(&spoil_text(&whole, &mut dice), &mut dice);
+            match parse(&text) {
+                Ok(draft) => {
+                    read += 1;
+                    assert_eq!(parse(&print(&draft)), Ok(draft), "{name}");
+                }
+                Err(WrongText { line, column, .. }) => {
+                    let own = text.lines().chain([""]).nth(line - 1);
+                    let own = own.expect("the line is in the text");
+                    assert!(column <= own.chars().count() + 1, "{name}");
+                }
+            }
+        }
+        read
+    };
+    let read: usize = thread::scope(|scope| {
+        let contracts = contracts().into_iter().zip(1..);
+        let threads: Vec<_> = contracts
+            .map(|(contract, start)| scope.spawn(move || tries(contract, start)))
+            .collect();
+        let ends = threads.into_iter().map(thread::ScopedJoinHandle::join);
+        ends.map(|end| end.expect("nothing has panicked")).sum()
+    });
+    assert!(read > 100, "only {read} were read");
 }

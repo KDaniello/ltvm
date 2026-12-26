@@ -5,8 +5,10 @@ use core::{cmp::Ordering, ops::RangeInclusive};
 use crate::{
     code::Operand,
     effect::Effect,
+    int::Int,
     layout::{Field, Layout},
     operand::find_misfit,
+    operations::arithmetic,
     touch::{Parts, Touch},
 };
 
@@ -30,6 +32,14 @@ pub struct Op {
 pub struct Version(pub u8);
 
 impl Op {
+    /// Those that push a number written into them, the shortest first.
+    pub const PUSHES: [Self; 4] = [
+        arithmetic::PUSHINT_4,
+        arithmetic::PUSHINT_8,
+        arithmetic::PUSHINT_16,
+        arithmetic::PUSHINT_LONG,
+    ];
+
     /// The table is built by the compiler, so a wrong row does not compile.
     pub(crate) const fn new(
         code: u32,
@@ -82,6 +92,15 @@ impl Op {
             ..self.touch
         };
         Self { touch, ..self }
+    }
+
+    /// The shortest instruction that pushes the number. If none can hold it, the
+    /// longest one.
+    #[must_use]
+    pub fn pushing(number: Int) -> Self {
+        let mut pushes = Self::PUSHES.into_iter();
+        let shortest = pushes.find(|op| op.misfit(&[Operand::Number(number)]).is_none());
+        shortest.unwrap_or(arithmetic::PUSHINT_LONG)
     }
 
     /// The bits an instruction opens with. What is written into it follows.

@@ -1,4 +1,4 @@
-use ltvm_asm::Int;
+use ltvm_asm::{Int, Op, arithmetic};
 
 /// A one and then so many zeros in binary.
 fn power_of_two(zeros: u32) -> Int {
@@ -103,4 +103,62 @@ fn numbers_stand_in_their_order() {
     ];
     assert!(sorted.is_sorted());
     assert!(sorted.iter().rev().is_sorted_by(|one, other| one > other));
+}
+
+#[test]
+fn a_number_is_read_back_as_it_was_printed() {
+    let long = power_of_two(256);
+    let longest = Int::from(-1).append(0, 63);
+    let longest = (0..4).fold(longest, |number, _| number.append(1, 64));
+    for number in [
+        Int::from(0),
+        Int::from(-1),
+        Int::from(i64::MIN),
+        Int::from(10).append(0, 64),
+        long,
+        longest,
+    ] {
+        assert_eq!(Int::parse(&number.to_string()), Some(number));
+    }
+    assert_eq!(Int::parse("-0"), Some(Int::from(0)));
+    assert_eq!(Int::parse("007"), Some(Int::from(7)));
+}
+
+#[test]
+fn what_is_no_number_or_too_long_is_not_read() {
+    for text in ["", "-", "--1", "+1", " 1", "1 ", "1a", "0x1", "1_000", "٣"] {
+        assert_eq!(Int::parse(text), None, "{text:?}");
+    }
+    // The greatest is 2^319 - 1, of 97 digits.
+    let greatest = (0..63).fold(Int::from(1), |number, _| number.append(1, 1));
+    let greatest = (0..3).fold(greatest, |number, _| number.append(u64::MAX, 64));
+    let greatest = greatest.append(u64::MAX >> 1, 63);
+    let text = greatest.to_string();
+    assert_eq!(Int::parse(&text), Some(greatest));
+    let head = text.strip_suffix('7').expect("it ends with seven");
+    assert_eq!(Int::parse(&format!("{head}8")), None);
+    assert_eq!(Int::parse(&"9".repeat(97)), None);
+    assert_eq!(Int::parse(&"9".repeat(400)), None);
+    // 2^320 + 5: what is left of it in 320 bits is a number again.
+    let around = "213598703592091008239502170616955211460270452235\
+        6652769947041607822219725780640550022962086936581";
+    assert_eq!(Int::parse(around), None);
+}
+
+#[test]
+fn a_push_is_no_longer_than_it_has_to_be() {
+    for (number, op) in [
+        (-6, arithmetic::PUSHINT_8),
+        (-5, arithmetic::PUSHINT_4),
+        (10, arithmetic::PUSHINT_4),
+        (11, arithmetic::PUSHINT_8),
+        (-0x80, arithmetic::PUSHINT_8),
+        (0x80, arithmetic::PUSHINT_16),
+        (-0x8000, arithmetic::PUSHINT_16),
+        (0x7FFF, arithmetic::PUSHINT_16),
+        (0x8000, arithmetic::PUSHINT_LONG),
+    ] {
+        assert_eq!(Op::pushing(number.into()), op, "{number}");
+    }
+    assert_eq!(Op::pushing(power_of_two(300)), arithmetic::PUSHINT_LONG);
 }

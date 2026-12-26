@@ -2,7 +2,7 @@
 
 use alloc::vec::Vec;
 
-use ltvm_asm::{Control, Effect, Int, Op, Register, arithmetic, control};
+use ltvm_asm::{Control, Effect, Int, Op, Register, control};
 
 use crate::{
     block::Value,
@@ -80,15 +80,50 @@ impl Inst {
     /// more than 64 bits.
     #[must_use]
     pub fn pushed_number(&self) -> Option<i64> {
-        let pushes = [
-            arithmetic::PUSHINT_4,
-            arithmetic::PUSHINT_8,
-            arithmetic::PUSHINT_16,
-            arithmetic::PUSHINT_LONG,
-        ];
+        self.pushed().and_then(Int::to_i64)
+    }
+
+    /// The same, however long it is.
+    pub(crate) fn pushed(&self) -> Option<Int> {
         match self.immediates.as_slice() {
-            [Immediate::Number(number)] if pushes.contains(&self.op) => number.to_i64(),
+            [Immediate::Number(number)] if Op::PUSHES.contains(&self.op) => Some(*number),
             _ => None,
         }
+    }
+}
+
+impl From<i64> for Immediate {
+    fn from(number: i64) -> Self {
+        Self::Number(number.into())
+    }
+}
+
+impl From<Int> for Immediate {
+    fn from(number: Int) -> Self {
+        Self::Number(number)
+    }
+}
+
+impl From<Register> for Immediate {
+    fn from(register: Register) -> Self {
+        Self::Register(register)
+    }
+}
+
+impl From<Data> for Immediate {
+    fn from(data: Data) -> Self {
+        Self::Slice(data)
+    }
+}
+
+impl From<CellId> for Immediate {
+    fn from(cell: CellId) -> Self {
+        Self::Cell(cell)
+    }
+}
+
+impl From<FunctionId> for Immediate {
+    fn from(function: FunctionId) -> Self {
+        Self::Function(function)
     }
 }

@@ -32,7 +32,7 @@
 //! | `jump b2(v3)`            | goes to a block, whose parameter becomes `v3`    |
 //! | `if v3 then b1() else …` | goes to `b1` if `v3` is not zero                 |
 //! | `repeat v3 in b1() …`    | goes to `b1` while the count is over zero        |
-//! | `ldrefq v3 then b1() …`  | goes to `b1` if the instruction gives `-1`       |
+//! | `dictuget … then b1() …` | goes to `b1` if the instruction gives `-1`       |
 //! | `method v3 with v0 …`    | goes to the function with that method number     |
 //! | `unreachable`            | the function called before never comes back      |
 //! | `unknown instruction`    | the block ends here: its next bits are not known |
@@ -53,7 +53,8 @@
 //!
 //! # What to rely on
 //!
-//! - Every field of the module is seen in the text, and nothing is added.
+//! - Every field of the module is seen in the text, and nothing is added. So
+//!   [`parse`](crate::parse) gives a checked module back from it.
 //! - The same module always gives the same text.
 //! - Printing does not check the module. One that makes no sense is printed
 //!   as it stands, so that it can be looked at.

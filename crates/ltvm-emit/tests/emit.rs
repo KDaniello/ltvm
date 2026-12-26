@@ -6,11 +6,8 @@
 
 use std::{fs, path::PathBuf};
 
-use ltvm::{
-    Block, BlockId, Coverage, Draft, ErrorCode, Exit, ExitCode, Function, FunctionId, Immediate,
-    Inst, MethodId, Reason, Target, Value, print,
-};
-use ltvm_asm::{BodyId, Code, End, Operand, arithmetic, assemble, control, disassemble};
+use ltvm::{BlockId, Coverage, Draft, Exit, FunctionId, MethodId, parse, print};
+use ltvm_asm::{BodyId, Code, End, Operand, assemble, disassemble};
 use ltvm_cell::{read, write};
 use ltvm_emit::{Error, emit};
 use ltvm_lift::lift;
@@ -31,6 +28,11 @@ fn program(hex: &str) -> Draft {
         bag.push(u8::from_str_radix(byte, 16).expect("two digits make a byte"));
     }
     lift(&disassemble(read(&bag).expect("the bag is whole")))
+}
+
+/// A module written by hand.
+fn hand(text: &str) -> Draft {
+    parse(text).unwrap_or_else(|wrong| panic!("{wrong}\n{text}"))
 }
 
 /// Checks a draft and writes it.
@@ -165,16 +167,17 @@ fn a_function_that_must_not_lose_what_the_caller_has_sees_only_its_own() {
 
 #[test]
 fn a_method_that_may_empty_the_stack_is_called_with_a_part_of_it() {
-    let mut contract = calling(5);
-    let method = contract.functions.last_mut().expect("there is a method");
-    method.blocks = vec![block(&[0], Exit::ReturnOnly(vec![Value(0)]))];
-    let entry = contract.functions.first_mut().expect("there is an entry");
-    let entry = entry.blocks.first_mut().expect("a function has blocks");
-    entry.params = vec![Value(0)];
-    let call = entry.body.first_mut().expect("the entry calls");
-    (call.args, call.results) = (vec![Value(0)], vec![Value(1)]);
-    entry.exit = Exit::Return(vec![Value(1)]);
-    let code = remake(&contract);
+    let code = remake(&hand(
+        "fn f0 {
+        b0(v0):
+            v1 = calldict v0, f1
+            return v1
+        }
+        fn f1 = method 5 {
+        b0(v0):
+            return only v0
+        }",
+    ));
     let written = text(&code, code.entry);
     let call = "preparedict 5, callxargs_1 2 1";
     assert!(written.ends_with(call), "{written}");
@@ -182,44 +185,35 @@ fn a_method_that_may_empty_the_stack_is_called_with_a_part_of_it() {
 
 #[test]
 fn a_function_cannot_both_lose_the_stack_and_keep_it() {
-    let fails = Block {
-        handler: Some(to(1, &[])),
-        ..block(&[], Exit::ReturnOnly(vec![]))
-    };
-    let handler = block(&[0, 1], Exit::Return(vec![]));
-    let function = FunctionId(0);
-    assert_eq!(
-        emitted(&module(vec![fails, handler])),
-        Err(Error::WrongReturn { function })
+    let draft = hand(
+        "fn f0 {
+        b0() catch b1():
+            return only
+        b1(v0, v1):
+            return
+        }",
     );
+    let function = FunctionId(0);
+    assert_eq!(emitted(&draft), Err(Error::WrongReturn { function }));
 }
 
 #[test]
 fn a_handler_may_hold_more_values_than_fit_into_a_short_command() {
-    let count = 20;
-    let all: Vec<u32> = (0..count).collect();
-    let mut fails = block(
-        &[],
-        Exit::Throw {
-            code: ErrorCode::Known(ExitCode(5)),
-            arg: None,
-        },
-    );
-    fails.handler = Some(to(2, &[]));
-    let blocks = vec![
-        block(&all, Exit::Jump(to(1, &[]))),
-        fails,
-        block(
-            &[50, 51],
-            Exit::ReturnOnly(all.iter().copied().map(Value).collect()),
-        ),
-    ];
-    let code = remake(&module(blocks));
+    let values: Vec<String> = (0..20).map(|number| format!("v{number}")).collect();
+    let values = values.join(", ");
+    let code = remake(&hand(&format!(
+        "fn f0 {{
+        b0({values}):
+            jump b1()
+        b1() catch b2():
+            throw 5
+        b2(v50, v51):
+            return only {values}
+        }}"
+    )));
     let written = text(&code, code.entry);
-    assert!(
-        written.contains("pushint_8 20, pushint_4 -1, setcontvarargs"),
-        "{written}"
-    );
+    let push = "pushint_8 20, pushint_4 -1, setcontvarargs";
+    assert!(written.contains(push), "{written}");
 }
 
 #[test]
@@ -265,64 +259,31 @@ fn loops_say_the_same_when_they_are_lifted_again() {
     }
 }
 
-fn block(params: &[u32], exit: Exit) -> Block {
-    Block {
-        params: params.iter().copied().map(Value).collect(),
-        body: vec![],
-        exit,
-        handler: None,
-    }
-}
-
-fn to(block: usize, args: &[u32]) -> Target {
-    Target {
-        block: BlockId(block),
-        args: args.iter().copied().map(Value).collect(),
-    }
-}
-
-fn module(blocks: Vec<Block>) -> Draft {
-    Draft {
-        functions: vec![Function {
-            method: None,
-            blocks,
-        }],
-        cells: vec![],
-        coverage: Coverage::Full,
-    }
-}
-
 #[test]
 fn a_loop_with_two_ways_in_gets_a_chooser() {
     // b0 leads into the circle of b1 and b2 at both of them.
-    let fork = |condition, yes, no| Exit::Branch {
-        condition: Value(condition),
-        yes,
-        no,
-    };
-    let blocks = vec![
-        block(&[0, 1], fork(1, to(1, &[0]), to(2, &[0]))),
-        block(&[2], fork(2, to(2, &[2]), to(3, &[2]))),
-        block(&[3], fork(3, to(1, &[3]), to(3, &[3]))),
-        block(&[4], Exit::Return(vec![Value(4)])),
-    ];
-    let again = lift(&remake(&module(blocks)));
+    let draft = hand(
+        "fn f0 {
+        b0(v0, v1):
+            if v1 then b1(v0) else b2(v0)
+        b1(v2):
+            if v2 then b2(v2) else b3(v2)
+        b2(v3):
+            if v3 then b1(v3) else b3(v3)
+        b3(v4):
+            return v4
+        }",
+    );
+    let again = lift(&remake(&draft));
     let mut blocks = again.functions[0].blocks.iter();
     assert!(blocks.all(|block| !matches!(block.exit, Exit::Unknown { .. })));
 }
 
 #[test]
 fn a_module_that_is_not_known_whole_is_refused() {
-    let mut partial = module(vec![block(&[], Exit::Return(vec![]))]);
-    partial.coverage = Coverage::Partial;
+    let partial = hand("fn f0 {\nb0():\nreturn\n}\nunknown methods");
     assert_eq!(emitted(&partial), Err(Error::MissingMethods));
-    let unknown = module(vec![block(
-        &[],
-        Exit::Unknown {
-            reason: Reason::UnknownJump,
-            values: vec![],
-        },
-    )]);
+    let unknown = hand("fn f0 {\nb0():\nunknown jump\n}");
     let error = Error::UnknownCode {
         function: FunctionId(0),
         block: BlockId(0),
@@ -332,39 +293,24 @@ fn a_module_that_is_not_known_whole_is_refused() {
 
 #[test]
 fn a_call_needs_a_method_number() {
-    let mut calling = block(&[], Exit::Return(vec![]));
-    calling.body.push(Inst {
-        op: control::CALLDICT,
-        args: vec![],
-        results: vec![],
-        immediates: vec![Immediate::Function(FunctionId(0))],
-    });
+    let draft = hand("fn f0 {\nb0():\ncalldict f0\nreturn\n}");
     let function = FunctionId(0);
-    assert_eq!(
-        emitted(&module(vec![calling])),
-        Err(Error::WrongCall { function })
-    );
+    assert_eq!(emitted(&draft), Err(Error::WrongCall { function }));
 }
 
 /// A contract whose entry calls the method with the number.
 fn calling(number: i32) -> Draft {
-    let mut entry = block(&[], Exit::Return(vec![]));
-    entry.body.push(Inst {
-        op: control::CALLDICT,
-        args: vec![],
-        results: vec![],
-        immediates: vec![Immediate::Function(FunctionId(1))],
-    });
-    let mut contract = module(vec![entry]);
-    contract.functions.push(method(number));
-    contract
-}
-
-fn method(number: i32) -> Function {
-    Function {
-        method: Some(MethodId(number)),
-        blocks: vec![block(&[], Exit::Return(vec![]))],
-    }
+    hand(&format!(
+        "fn f0 {{
+        b0():
+            calldict f1
+            return
+        }}
+        fn f1 = method {number} {{
+        b0():
+            return
+        }}"
+    ))
 }
 
 #[test]
@@ -397,31 +343,24 @@ fn a_call_by_any_number_is_written() {
 
 #[test]
 fn a_method_number_fits_into_a_key() {
-    for numbers in [[7, 1 << 18], [7, -(1 << 18) - 1]] {
-        let mut contract = module(vec![block(&[], Exit::Return(vec![]))]);
-        contract.functions.extend(numbers.map(method));
+    for number in [1 << 18, -(1 << 18) - 1] {
+        let methods = [(1, 7), (2, number)].map(|(place, number)| {
+            format!("fn f{place} = method {number} {{\nb0():\nreturn\n}}\n")
+        });
+        let entry = "fn f0 {\nb0():\nreturn\n}\n";
+        let draft = hand(&format!("{entry}{}", methods.concat()));
         let function = FunctionId(2);
-        assert_eq!(emitted(&contract), Err(Error::WrongMethod { function }));
+        assert_eq!(emitted(&draft), Err(Error::WrongMethod { function }));
     }
 }
 
 #[test]
 fn more_values_than_can_be_reached_are_refused() {
-    let count = 300;
-    let mut wide = block(&[0], Exit::Return(vec![Value(0), Value(1)]));
-    wide.body = (1..count)
-        .map(|result| Inst {
-            op: arithmetic::PUSHINT_4,
-            args: vec![],
-            results: vec![Value(result)],
-            immediates: vec![Immediate::Number(1.into())],
-        })
-        .collect();
-    let all: Vec<Value> = (0..count).rev().map(Value).collect();
-    wide.exit = Exit::Return(all);
+    let pushes = (1..300).map(|number| format!("v{number} = pushint_4 1\n"));
+    let pushes: String = pushes.collect();
+    let all: Vec<String> = (0..300).rev().map(|number| format!("v{number}")).collect();
+    let all = all.join(", ");
+    let draft = hand(&format!("fn f0 {{\nb0(v0):\n{pushes}return {all}\n}}"));
     let function = FunctionId(0);
-    assert_eq!(
-        emitted(&module(vec![wide])),
-        Err(Error::StackTooDeep { function })
-    );
+    assert_eq!(emitted(&draft), Err(Error::StackTooDeep { function }));
 }

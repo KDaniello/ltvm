@@ -111,19 +111,14 @@ fn by_control(
 
 /// A value that is written in the code.
 fn constant(inst: &Inst) -> Option<Term> {
+    if let Some(number) = inst.pushed() {
+        return Some(Term::Number(number));
+    }
     let zeros = |count: &Int| u32::try_from(count.to_i64()?).ok();
     Some(match inst.immediates.as_slice() {
         [] if inst.op == tuple::PUSHNULL => Term::Null,
         [Immediate::Number(number)] => {
-            let pushes = [
-                arithmetic::PUSHINT_4,
-                arithmetic::PUSHINT_8,
-                arithmetic::PUSHINT_16,
-                arithmetic::PUSHINT_LONG,
-            ];
-            if pushes.contains(&inst.op) {
-                Term::Number(*number)
-            } else if inst.op == arithmetic::PUSHPOW2 {
+            if inst.op == arithmetic::PUSHPOW2 {
                 Term::Number(shifted(1, 0, zeros(number)?))
             } else if inst.op == arithmetic::PUSHNEGPOW2 {
                 Term::Number(shifted(-1, 0, zeros(number)?))

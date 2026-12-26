@@ -182,6 +182,17 @@ pub enum Made {
     Last,
 }
 
+impl BlockId {
+    /// To go there with these values for its parameters.
+    #[must_use]
+    pub fn with(self, args: &[Value]) -> Target {
+        Target {
+            block: self,
+            args: args.to_vec(),
+        }
+    }
+}
+
 impl Block {
     /// Every way out of the block, that of an error last.
     pub fn ways(&self) -> impl Iterator<Item = Way<&Target>> {

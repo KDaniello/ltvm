@@ -25,16 +25,20 @@
 //!
 //! [`Exit::Unknown`]: crate::Exit::Unknown
 
-use alloc::vec::Vec;
+use alloc::{collections::BTreeSet, vec, vec::Vec};
 
 use ltvm_asm::{MethodId, context};
 
 use crate::{
-    block::{Block, Exit},
-    data::Cell,
+    block::{Block, ErrorCode, Exit, ExitCode},
+    data::{Cell, CellId},
+    edit::Editor,
     fault::Rejected,
     verify::find_faults,
 };
+
+/// What the network tells when a method is not there.
+const NO_METHOD: ExitCode = ExitCode(11);
 
 /// A whole contract that nobody has checked: every function found in its code.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,6 +78,58 @@ pub struct Function {
 }
 
 impl Draft {
+    /// A contract that has only an entry. It looks for the method that is asked
+    /// for, and throws 11 if there is none, as all compilers of TON do.
+    #[must_use]
+    pub fn with_dispatcher() -> Self {
+        let mut entry = Function {
+            method: None,
+            blocks: Vec::new(),
+        };
+        let mut editor = Editor::new(&mut entry);
+        let number = editor.new_value();
+        let start = editor.add_block(&[number]);
+        let missing = editor.add_block(&[]);
+        let [] = editor.push(start, context::SETCP, &[], &[0.into()]);
+        let exit = Exit::Method {
+            number,
+            values: Vec::new(),
+            missing: missing.with(&[]),
+        };
+        editor.end(start, exit);
+        let (code, arg) = (ErrorCode::Known(NO_METHOD), Some(number));
+        editor.end(missing, Exit::Throw { code, arg });
+        Self {
+            functions: vec![entry],
+            cells: Vec::new(),
+            coverage: Coverage::Full,
+        }
+    }
+
+    /// Gives the place that the function has now.
+    pub fn add_function(&mut self, function: Function) -> FunctionId {
+        let id = FunctionId(self.functions.len());
+        self.functions.push(function);
+        id
+    }
+
+    /// Gives the place that the cell has now.
+    pub fn add_cell(&mut self, cell: Cell) -> CellId {
+        let id = CellId(self.cells.len());
+        self.cells.push(cell);
+        id
+    }
+
+    /// The first number from 1 on that no function has. A function that others
+    /// call needs one, though nobody outside has to know it.
+    #[must_use]
+    pub fn free_method(&self) -> MethodId {
+        let methods = self.functions.iter().filter_map(|function| function.method);
+        let taken: BTreeSet<MethodId> = methods.collect();
+        let mut free = (1..).map(MethodId).filter(|number| !taken.contains(number));
+        free.next().expect("there are fewer functions than numbers")
+    }
+
     /// Finds everything that is wrong, not only the first of it.
     pub fn verify(self) -> Result<Module, Rejected> {
         let faults = find_faults(&self);

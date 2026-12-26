@@ -47,8 +47,8 @@ fn answers() -> BTreeMap<String, Answer> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/instructions.tsv");
     let table = fs::read_to_string(path).expect("the answers are there");
     let answer = |line: &str| {
-        let [name, takes, gives] = line.split('\t').collect::<Vec<_>>()[..] else {
-            panic!("three columns: {line}");
+        let [name, takes, gives, ..] = line.split('\t').collect::<Vec<_>>()[..] else {
+            panic!("three columns and more: {line}");
         };
         let gives = match gives {
             "fails" => vec![],

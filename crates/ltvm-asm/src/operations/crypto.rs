@@ -61,7 +61,7 @@ use crate::{
 
 ops! {
     /// The hash of a cell.
-    HASHCU = 0xF900, 16, "hashcu", [], (CELL) -> (INT);
+    HASHCU = 0xF900, 16, "hashcu", [], (CELL) -> (INT), is never_failing;
     /// The hash of the cell that a slice would make.
     HASHSU = 0xF901, 16, "hashsu", [], (SLICE) -> (INT);
     /// The hash of the cell that a builder would make.

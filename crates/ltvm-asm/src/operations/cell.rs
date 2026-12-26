@@ -105,7 +105,7 @@ use crate::{
 
 ops! {
     /// Pushes an empty builder.
-    NEWC = 0xC8, 8, "newc", [], () -> (BUILDER);
+    NEWC = 0xC8, 8, "newc", [], () -> (BUILDER), is never_failing;
     /// Makes a cell out of a builder.
     ENDC = 0xC9, 8, "endc", [], (BUILDER) -> (CELL);
     /// The same. If the number on top is not zero, the cell is exotic.
@@ -244,19 +244,19 @@ ops! {
     STSAME = 0xCF42, 16, "stsame", [], (BUILDER, INT, INT) -> (BUILDER);
 
     /// Tells how many bits a builder holds.
-    BBITS = 0xCF31, 16, "bbits", [], (BUILDER) -> (INT);
+    BBITS = 0xCF31, 16, "bbits", [], (BUILDER) -> (INT), is never_failing;
     /// Tells how many references a builder holds.
-    BREFS = 0xCF32, 16, "brefs", [], (BUILDER) -> (INT);
+    BREFS = 0xCF32, 16, "brefs", [], (BUILDER) -> (INT), is never_failing;
     /// Tells both, the references on top.
-    BBITREFS = 0xCF33, 16, "bbitrefs", [], (BUILDER) -> (INT, INT);
+    BBITREFS = 0xCF33, 16, "bbitrefs", [], (BUILDER) -> (INT, INT), is never_failing;
     /// Tells the depth of the cell it would make.
     BDEPTH = 0xCF30, 16, "bdepth", [], (BUILDER) -> (INT);
     /// Tells how many bits more it can hold.
-    BREMBITS = 0xCF35, 16, "brembits", [], (BUILDER) -> (INT);
+    BREMBITS = 0xCF35, 16, "brembits", [], (BUILDER) -> (INT), is never_failing;
     /// Tells how many references more it can hold.
-    BREMREFS = 0xCF36, 16, "bremrefs", [], (BUILDER) -> (INT);
+    BREMREFS = 0xCF36, 16, "bremrefs", [], (BUILDER) -> (INT), is never_failing;
     /// Tells both, the references on top.
-    BREMBITREFS = 0xCF37, 16, "brembitrefs", [], (BUILDER) -> (INT, INT);
+    BREMBITREFS = 0xCF37, 16, "brembitrefs", [], (BUILDER) -> (INT, INT), is never_failing;
 
     /// Fails with exit code 8 if a builder cannot hold `n` bits more.
     BCHKBITS = 0xCF38, 16, "bchkbits", [number(8).plus(1)], (BUILDER) -> ();
@@ -492,61 +492,61 @@ ops! {
     SCHKBITREFSQ = 0xD747, 16, "schkbitrefsq", [], (SLICE, INT, INT) -> (INT);
 
     /// Tells how many bits a slice has.
-    SBITS = 0xD749, 16, "sbits", [], (SLICE) -> (INT);
+    SBITS = 0xD749, 16, "sbits", [], (SLICE) -> (INT), is never_failing;
     /// Tells how many references a slice has.
-    SREFS = 0xD74A, 16, "srefs", [], (SLICE) -> (INT);
+    SREFS = 0xD74A, 16, "srefs", [], (SLICE) -> (INT), is never_failing;
     /// Tells both, the references on top.
-    SBITREFS = 0xD74B, 16, "sbitrefs", [], (SLICE) -> (INT, INT);
+    SBITREFS = 0xD74B, 16, "sbitrefs", [], (SLICE) -> (INT, INT), is never_failing;
     /// Tells the depth of the deepest cell a slice refers to, plus one. Without
     /// references it is zero.
     SDEPTH = 0xD764, 16, "sdepth", [], (SLICE) -> (INT);
 
     /// Is there nothing in a slice, neither bits nor references? `-1` if so,
     /// `0` if not.
-    SEMPTY = 0xC700, 16, "sempty", [], (SLICE) -> (INT);
+    SEMPTY = 0xC700, 16, "sempty", [], (SLICE) -> (INT), is never_failing;
     /// Are there no bits in a slice? `-1` if so, `0` if not.
-    SDEMPTY = 0xC701, 16, "sdempty", [], (SLICE) -> (INT);
+    SDEMPTY = 0xC701, 16, "sdempty", [], (SLICE) -> (INT), is never_failing;
     /// Are there no references in a slice? `-1` if so, `0` if not.
-    SREMPTY = 0xC702, 16, "srempty", [], (SLICE) -> (INT);
+    SREMPTY = 0xC702, 16, "srempty", [], (SLICE) -> (INT), is never_failing;
     /// Is the first bit of a slice a one? `-1` if so, `0` if not.
-    SDFIRST = 0xC703, 16, "sdfirst", [], (SLICE) -> (INT);
+    SDFIRST = 0xC703, 16, "sdfirst", [], (SLICE) -> (INT), is never_failing;
 
     /// Do two slices have the same bits? `-1` if so, `0` if not.
-    SDEQ = 0xC705, 16, "sdeq", [], (SLICE, SLICE) -> (INT);
+    SDEQ = 0xC705, 16, "sdeq", [], (SLICE, SLICE) -> (INT), is never_failing;
     /// Compares the bits of the lower slice with those of the top one: `-1` if
     /// it goes before, `0` if they are the same, `1` if it goes after.
-    SDLEXCMP = 0xC704, 16, "sdlexcmp", [], (SLICE, SLICE) -> (INT);
+    SDLEXCMP = 0xC704, 16, "sdlexcmp", [], (SLICE, SLICE) -> (INT), is never_failing;
 
     /// Does the lower slice open the top one? `-1` if so, `0` if not.
-    SDPFX = 0xC708, 16, "sdpfx", [], (SLICE, SLICE) -> (INT);
+    SDPFX = 0xC708, 16, "sdpfx", [], (SLICE, SLICE) -> (INT), is never_failing;
     /// Does the top slice open the lower one? `-1` if so, `0` if not.
-    SDPFXREV = 0xC709, 16, "sdpfxrev", [], (SLICE, SLICE) -> (INT);
+    SDPFXREV = 0xC709, 16, "sdpfxrev", [], (SLICE, SLICE) -> (INT), is never_failing;
     /// Does the lower slice open the top one and is shorter? `-1` if so, `0` if
     /// not.
-    SDPPFX = 0xC70A, 16, "sdppfx", [], (SLICE, SLICE) -> (INT);
+    SDPPFX = 0xC70A, 16, "sdppfx", [], (SLICE, SLICE) -> (INT), is never_failing;
     /// Does the top slice open the lower one and is shorter? `-1` if so, `0` if
     /// not.
-    SDPPFXREV = 0xC70B, 16, "sdppfxrev", [], (SLICE, SLICE) -> (INT);
+    SDPPFXREV = 0xC70B, 16, "sdppfxrev", [], (SLICE, SLICE) -> (INT), is never_failing;
 
     /// Does the lower slice end the top one? `-1` if so, `0` if not.
-    SDSFX = 0xC70C, 16, "sdsfx", [], (SLICE, SLICE) -> (INT);
+    SDSFX = 0xC70C, 16, "sdsfx", [], (SLICE, SLICE) -> (INT), is never_failing;
     /// Does the top slice end the lower one? `-1` if so, `0` if not.
-    SDSFXREV = 0xC70D, 16, "sdsfxrev", [], (SLICE, SLICE) -> (INT);
+    SDSFXREV = 0xC70D, 16, "sdsfxrev", [], (SLICE, SLICE) -> (INT), is never_failing;
     /// Does the lower slice end the top one and is shorter? `-1` if so, `0` if
     /// not.
-    SDPSFX = 0xC70E, 16, "sdpsfx", [], (SLICE, SLICE) -> (INT);
+    SDPSFX = 0xC70E, 16, "sdpsfx", [], (SLICE, SLICE) -> (INT), is never_failing;
     /// Does the top slice end the lower one and is shorter? `-1` if so, `0` if
     /// not.
-    SDPSFXREV = 0xC70F, 16, "sdpsfxrev", [], (SLICE, SLICE) -> (INT);
+    SDPSFXREV = 0xC70F, 16, "sdpsfxrev", [], (SLICE, SLICE) -> (INT), is never_failing;
 
     /// Tells how many zeros a slice opens with.
-    SDCNTLEAD0 = 0xC710, 16, "sdcntlead0", [], (SLICE) -> (INT);
+    SDCNTLEAD0 = 0xC710, 16, "sdcntlead0", [], (SLICE) -> (INT), is never_failing;
     /// Tells how many ones a slice opens with.
-    SDCNTLEAD1 = 0xC711, 16, "sdcntlead1", [], (SLICE) -> (INT);
+    SDCNTLEAD1 = 0xC711, 16, "sdcntlead1", [], (SLICE) -> (INT), is never_failing;
     /// Tells how many zeros a slice ends with.
-    SDCNTTRAIL0 = 0xC712, 16, "sdcnttrail0", [], (SLICE) -> (INT);
+    SDCNTTRAIL0 = 0xC712, 16, "sdcnttrail0", [], (SLICE) -> (INT), is never_failing;
     /// Tells how many ones a slice ends with.
-    SDCNTTRAIL1 = 0xC713, 16, "sdcnttrail1", [], (SLICE) -> (INT);
+    SDCNTTRAIL1 = 0xC713, 16, "sdcnttrail1", [], (SLICE) -> (INT), is never_failing;
 
     /// Tells the depth of a cell. Null has none, so it is zero.
     CDEPTH = 0xD765, 16, "cdepth", [], (DICT) -> (INT);
@@ -575,7 +575,7 @@ ops! {
     SDATASIZEQ = 0xF942, 16, "sdatasizeq", [], (SLICE, INT) -> (INT, INT, INT) or ();
 
     /// Pushes a cell written into the code.
-    PUSHREF = 0x88, 8, "pushref", [Cell], () -> (CELL);
+    PUSHREF = 0x88, 8, "pushref", [Cell], () -> (CELL), is never_failing;
     /// Pushes a cell written into the code, opened as a slice.
     PUSHREFSLICE = 0x89, 8, "pushrefslice", [Cell], () -> (SLICE);
     /// Pushes code that lies in a cell of its own.
@@ -583,12 +583,13 @@ ops! {
         does Effect::Control(Control::PushCode(HERE));
 
     /// Pushes a slice written into the code, of up to 123 bits.
-    PUSHSLICE = 0x8B, 8, "pushslice", [data(4, 4)], () -> (SLICE);
+    PUSHSLICE = 0x8B, 8, "pushslice", [data(4, 4)], () -> (SLICE), is never_failing;
     /// Pushes a slice with one to four references, of up to 248 bits.
-    PUSHSLICE_REFS = 0x8C, 8, "pushslice_refs", [data(5, 1).refs(number(2).plus(1))], () -> (SLICE);
+    PUSHSLICE_REFS = 0x8C, 8, "pushslice_refs", [data(5, 1).refs(number(2).plus(1))], () -> (SLICE),
+        is never_failing;
     /// Pushes a slice with up to four references, as long as the cell allows.
     PUSHSLICE_LONG = 0x8D, 8, "pushslice_long", [data(7, 6).refs(number(3).within(0, 4))],
-        () -> (SLICE);
+        () -> (SLICE), is never_failing;
 
     /// Pushes code of up to 15 bytes.
     PUSHCONT_SHORT = 0x9, 4, "pushcont_short", [code(4)],

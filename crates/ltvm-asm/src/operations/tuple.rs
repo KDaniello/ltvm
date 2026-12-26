@@ -45,7 +45,7 @@ use crate::{
 ops! {
     /// Packs so many values into a tuple. The deepest one gets number zero.
     TUPLE = 0x6F0, 12, "tuple", [number(4)],
-        does counted(many(FIRST, ANY), many(count(1), Type::TUPLE));
+        does counted(many(FIRST, ANY), many(count(1), Type::TUPLE)), is never_failing;
     /// The same. How many is taken from the stack.
     TUPLEVAR = 0x6F80, 16, "tuplevar", [],
         does gathered(&[], ANY, &[Type::TUPLE]);
@@ -97,16 +97,16 @@ ops! {
     TPOP = 0x6F8D, 16, "tpop", [], (Type::TUPLE) -> (ANY, ANY);
 
     /// Tells the length of a tuple.
-    TLEN = 0x6F88, 16, "tlen", [], (Type::TUPLE) -> (INT);
+    TLEN = 0x6F88, 16, "tlen", [], (Type::TUPLE) -> (INT), is never_failing;
     /// The same, but gives `-1` if it is not a tuple.
-    QTLEN = 0x6F89, 16, "qtlen", [], (ANY) -> (INT);
+    QTLEN = 0x6F89, 16, "qtlen", [], (ANY) -> (INT), is never_failing;
     /// Tells whether a value is a tuple: `-1` or `0`.
-    ISTUPLE = 0x6F8A, 16, "istuple", [], (ANY) -> (INT);
+    ISTUPLE = 0x6F8A, 16, "istuple", [], (ANY) -> (INT), is never_failing;
     /// Tells whether a value is null: `-1` or `0`.
-    ISNULL = 0x6E, 8, "isnull", [], (ANY) -> (INT);
+    ISNULL = 0x6E, 8, "isnull", [], (ANY) -> (INT), is never_failing;
 
     /// Pushes null.
-    PUSHNULL = 0x6D, 8, "pushnull", [], () -> (NULL);
+    PUSHNULL = 0x6D, 8, "pushnull", [], () -> (NULL), is never_failing;
     /// Puts null under the top number if it is not zero.
     NULLSWAPIF = 0x6FA0, 16, "nullswapif", [],
         does nulls(1, When::NotZero, 0);

@@ -81,22 +81,22 @@ use crate::{
 
 ops! {
     /// Pushes a number from -5 to 10.
-    PUSHINT_4 = 0x7, 4, "pushint_4", [number(4).least(-5)], () -> (INT);
+    PUSHINT_4 = 0x7, 4, "pushint_4", [number(4).least(-5)], () -> (INT), is never_failing;
     /// Pushes a number of 8 bits, the sign included.
-    PUSHINT_8 = 0x80, 8, "pushint_8", [signed(8)], () -> (INT);
+    PUSHINT_8 = 0x80, 8, "pushint_8", [signed(8)], () -> (INT), is never_failing;
     /// Pushes a number of 16 bits, the sign included.
-    PUSHINT_16 = 0x81, 8, "pushint_16", [signed(16)], () -> (INT);
+    PUSHINT_16 = 0x81, 8, "pushint_16", [signed(16)], () -> (INT), is never_failing;
     /// Pushes a number of up to 259 bits. One that does not fit into 257 fails
     /// with exit code 4.
-    PUSHINT_LONG = 0x82, 8, "pushint_long", [Long], () -> (INT);
+    PUSHINT_LONG = 0x82, 8, "pushint_long", [Long], () -> (INT), is never_failing;
     /// Pushes `2^n`, where `n` is from 1 to 255.
-    PUSHPOW2 = 0x83, 8, "pushpow2", [number(8).within(0, 254).plus(1)], () -> (INT);
+    PUSHPOW2 = 0x83, 8, "pushpow2", [number(8).within(0, 254).plus(1)], () -> (INT), is never_failing;
     /// Pushes `2^n - 1`, where `n` is from 1 to 256.
-    PUSHPOW2DEC = 0x84, 8, "pushpow2dec", [number(8).plus(1)], () -> (INT);
+    PUSHPOW2DEC = 0x84, 8, "pushpow2dec", [number(8).plus(1)], () -> (INT), is never_failing;
     /// Pushes `-2^n`, where `n` is from 1 to 256.
-    PUSHNEGPOW2 = 0x85, 8, "pushnegpow2", [number(8).plus(1)], () -> (INT);
+    PUSHNEGPOW2 = 0x85, 8, "pushnegpow2", [number(8).plus(1)], () -> (INT), is never_failing;
     /// Pushes `NaN`, which is not a number.
-    PUSHNAN = 0x83FF, 16, "pushnan", [], () -> (INT);
+    PUSHNAN = 0x83FF, 16, "pushnan", [], () -> (INT), is never_failing;
 
     /// Adds two numbers.
     ADD = 0xA0, 8, "add", [], (INT, INT) -> (INT);
@@ -118,23 +118,23 @@ ops! {
     NEGATE = 0xA3, 8, "negate", [], (INT) -> (INT);
 
     /// Quiet `ADD`.
-    QADD = 0xB7A0, 16, "qadd", [], (INT, INT) -> (INT);
+    QADD = 0xB7A0, 16, "qadd", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `SUB`.
-    QSUB = 0xB7A1, 16, "qsub", [], (INT, INT) -> (INT);
+    QSUB = 0xB7A1, 16, "qsub", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `SUBR`.
-    QSUBR = 0xB7A2, 16, "qsubr", [], (INT, INT) -> (INT);
+    QSUBR = 0xB7A2, 16, "qsubr", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `MUL`.
-    QMUL = 0xB7A8, 16, "qmul", [], (INT, INT) -> (INT);
+    QMUL = 0xB7A8, 16, "qmul", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `ADDINT`.
-    QADDINT = 0xB7A6, 16, "qaddint", [signed(8)], (INT) -> (INT);
+    QADDINT = 0xB7A6, 16, "qaddint", [signed(8)], (INT) -> (INT), is never_failing;
     /// Quiet `MULINT`.
-    QMULINT = 0xB7A7, 16, "qmulint", [signed(8)], (INT) -> (INT);
+    QMULINT = 0xB7A7, 16, "qmulint", [signed(8)], (INT) -> (INT), is never_failing;
     /// Quiet `INC`.
-    QINC = 0xB7A4, 16, "qinc", [], (INT) -> (INT);
+    QINC = 0xB7A4, 16, "qinc", [], (INT) -> (INT), is never_failing;
     /// Quiet `DEC`.
-    QDEC = 0xB7A5, 16, "qdec", [], (INT) -> (INT);
+    QDEC = 0xB7A5, 16, "qdec", [], (INT) -> (INT), is never_failing;
     /// Quiet `NEGATE`.
-    QNEGATE = 0xB7A3, 16, "qnegate", [], (INT) -> (INT);
+    QNEGATE = 0xB7A3, 16, "qnegate", [], (INT) -> (INT), is never_failing;
 
     /// Is the number under the top less than the top? `-1` if so, `0` if not.
     LESS = 0xB9, 8, "less", [], (INT, INT) -> (INT);
@@ -167,32 +167,32 @@ ops! {
     SGN = 0xB8, 8, "sgn", [], (INT) -> (INT);
 
     /// Quiet `LESS`.
-    QLESS = 0xB7B9, 16, "qless", [], (INT, INT) -> (INT);
+    QLESS = 0xB7B9, 16, "qless", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `LEQ`.
-    QLEQ = 0xB7BB, 16, "qleq", [], (INT, INT) -> (INT);
+    QLEQ = 0xB7BB, 16, "qleq", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `EQUAL`.
-    QEQUAL = 0xB7BA, 16, "qequal", [], (INT, INT) -> (INT);
+    QEQUAL = 0xB7BA, 16, "qequal", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `NEQ`.
-    QNEQ = 0xB7BD, 16, "qneq", [], (INT, INT) -> (INT);
+    QNEQ = 0xB7BD, 16, "qneq", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `GEQ`.
-    QGEQ = 0xB7BE, 16, "qgeq", [], (INT, INT) -> (INT);
+    QGEQ = 0xB7BE, 16, "qgeq", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `GREATER`.
-    QGREATER = 0xB7BC, 16, "qgreater", [], (INT, INT) -> (INT);
+    QGREATER = 0xB7BC, 16, "qgreater", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `LESSINT`.
-    QLESSINT = 0xB7C1, 16, "qlessint", [signed(8)], (INT) -> (INT);
+    QLESSINT = 0xB7C1, 16, "qlessint", [signed(8)], (INT) -> (INT), is never_failing;
     /// Quiet `EQINT`.
-    QEQINT = 0xB7C0, 16, "qeqint", [signed(8)], (INT) -> (INT);
+    QEQINT = 0xB7C0, 16, "qeqint", [signed(8)], (INT) -> (INT), is never_failing;
     /// Quiet `NEQINT`.
-    QNEQINT = 0xB7C3, 16, "qneqint", [signed(8)], (INT) -> (INT);
+    QNEQINT = 0xB7C3, 16, "qneqint", [signed(8)], (INT) -> (INT), is never_failing;
     /// Quiet `GTINT`.
-    QGTINT = 0xB7C2, 16, "qgtint", [signed(8)], (INT) -> (INT);
+    QGTINT = 0xB7C2, 16, "qgtint", [signed(8)], (INT) -> (INT), is never_failing;
     /// Quiet `CMP`.
-    QCMP = 0xB7BF, 16, "qcmp", [], (INT, INT) -> (INT);
+    QCMP = 0xB7BF, 16, "qcmp", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `SGN`.
-    QSGN = 0xB7B8, 16, "qsgn", [], (INT) -> (INT);
+    QSGN = 0xB7B8, 16, "qsgn", [], (INT) -> (INT), is never_failing;
 
     /// Is it `NaN`? `-1` if so, `0` if not.
-    ISNAN = 0xC4, 8, "isnan", [], (INT) -> (INT);
+    ISNAN = 0xC4, 8, "isnan", [], (INT) -> (INT), is never_failing;
     /// Fails with exit code 4 if it is `NaN`, else leaves the number.
     CHKNAN = 0xC5, 8, "chknan", [], (INT) -> (INT);
 
@@ -208,9 +208,9 @@ ops! {
     UFITSX = 0xB601, 16, "ufitsx", [], (INT, INT) -> (INT);
 
     /// Quiet `FITS`.
-    QFITS = 0xB7B4, 16, "qfits", [number(8).plus(1)], (INT) -> (INT);
+    QFITS = 0xB7B4, 16, "qfits", [number(8).plus(1)], (INT) -> (INT), is never_failing;
     /// Quiet `UFITS`.
-    QUFITS = 0xB7B5, 16, "qufits", [number(8).plus(1)], (INT) -> (INT);
+    QUFITS = 0xB7B5, 16, "qufits", [number(8).plus(1)], (INT) -> (INT), is never_failing;
     /// Quiet `FITSX`.
     QFITSX = 0xB7_B600, 24, "qfitsx", [], (INT, INT) -> (INT);
     /// Quiet `UFITSX`.
@@ -223,9 +223,9 @@ ops! {
     UBITSIZE = 0xB603, 16, "ubitsize", [], (INT) -> (INT);
 
     /// Quiet `BITSIZE`.
-    QBITSIZE = 0xB7_B602, 24, "qbitsize", [], (INT) -> (INT);
+    QBITSIZE = 0xB7_B602, 24, "qbitsize", [], (INT) -> (INT), is never_failing;
     /// Quiet `UBITSIZE`.
-    QUBITSIZE = 0xB7_B603, 24, "qubitsize", [], (INT) -> (INT);
+    QUBITSIZE = 0xB7_B603, 24, "qubitsize", [], (INT) -> (INT), is never_failing;
 
     /// Leaves the lesser of two numbers.
     MIN = 0xB608, 16, "min", [], (INT, INT) -> (INT);
@@ -237,13 +237,13 @@ ops! {
     ABS = 0xB60B, 16, "abs", [], (INT) -> (INT);
 
     /// Quiet `MIN`.
-    QMIN = 0xB7_B608, 24, "qmin", [], (INT, INT) -> (INT);
+    QMIN = 0xB7_B608, 24, "qmin", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `MAX`.
-    QMAX = 0xB7_B609, 24, "qmax", [], (INT, INT) -> (INT);
+    QMAX = 0xB7_B609, 24, "qmax", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `MINMAX`.
-    QMINMAX = 0xB7_B60A, 24, "qminmax", [], (INT, INT) -> (INT, INT);
+    QMINMAX = 0xB7_B60A, 24, "qminmax", [], (INT, INT) -> (INT, INT), is never_failing;
     /// Quiet `ABS`.
-    QABS = 0xB7_B60B, 24, "qabs", [], (INT) -> (INT);
+    QABS = 0xB7_B60B, 24, "qabs", [], (INT) -> (INT), is never_failing;
 
     /// Leaves the bits that both numbers have.
     AND = 0xB0, 8, "and", [], (INT, INT) -> (INT);
@@ -255,13 +255,13 @@ ops! {
     NOT = 0xB3, 8, "not", [], (INT) -> (INT);
 
     /// Quiet `AND`.
-    QAND = 0xB7B0, 16, "qand", [], (INT, INT) -> (INT);
+    QAND = 0xB7B0, 16, "qand", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `OR`.
-    QOR = 0xB7B1, 16, "qor", [], (INT, INT) -> (INT);
+    QOR = 0xB7B1, 16, "qor", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `XOR`.
-    QXOR = 0xB7B2, 16, "qxor", [], (INT, INT) -> (INT);
+    QXOR = 0xB7B2, 16, "qxor", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `NOT`.
-    QNOT = 0xB7B3, 16, "qnot", [], (INT) -> (INT);
+    QNOT = 0xB7B3, 16, "qnot", [], (INT) -> (INT), is never_failing;
 
     /// Multiplies by `2^n`.
     LSHIFT = 0xAA, 8, "lshift", [number(8).plus(1)], (INT) -> (INT);
@@ -277,17 +277,17 @@ ops! {
     POW2 = 0xAE, 8, "pow2", [], (INT) -> (INT);
 
     /// Quiet `LSHIFT`.
-    QLSHIFT = 0xB7AA, 16, "qlshift", [number(8).plus(1)], (INT) -> (INT);
+    QLSHIFT = 0xB7AA, 16, "qlshift", [number(8).plus(1)], (INT) -> (INT), is never_failing;
     /// Quiet `LSHIFT_VAR`.
-    QLSHIFT_VAR = 0xB7AC, 16, "qlshift_var", [], (INT, INT) -> (INT);
+    QLSHIFT_VAR = 0xB7AC, 16, "qlshift_var", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `RSHIFT`.
-    QRSHIFT = 0xB7AB, 16, "qrshift", [number(8).plus(1)], (INT) -> (INT);
+    QRSHIFT = 0xB7AB, 16, "qrshift", [number(8).plus(1)], (INT) -> (INT), is never_failing;
     /// Quiet `RSHIFT_VAR`.
-    QRSHIFT_VAR = 0xB7AD, 16, "qrshift_var", [], (INT, INT) -> (INT);
+    QRSHIFT_VAR = 0xB7AD, 16, "qrshift_var", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `RSHIFT_ALT`.
-    QRSHIFT_ALT = 0xB7_A924, 24, "qrshift_alt", [], (INT, INT) -> (INT);
+    QRSHIFT_ALT = 0xB7_A924, 24, "qrshift_alt", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `POW2`.
-    QPOW2 = 0xB7AE, 16, "qpow2", [], (INT) -> (INT);
+    QPOW2 = 0xB7AE, 16, "qpow2", [], (INT) -> (INT), is never_failing;
 
     /// From `x y`: the quotient of `x / y`, rounded down.
     DIV = 0xA904, 16, "div", [], (INT, INT) -> (INT);
@@ -310,23 +310,23 @@ ops! {
     DIVMODC = 0xA90E, 16, "divmodc", [], (INT, INT) -> (INT, INT);
 
     /// Quiet `DIV`.
-    QDIV = 0xB7_A904, 24, "qdiv", [], (INT, INT) -> (INT);
+    QDIV = 0xB7_A904, 24, "qdiv", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `DIVR`.
-    QDIVR = 0xB7_A905, 24, "qdivr", [], (INT, INT) -> (INT);
+    QDIVR = 0xB7_A905, 24, "qdivr", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `DIVC`.
-    QDIVC = 0xB7_A906, 24, "qdivc", [], (INT, INT) -> (INT);
+    QDIVC = 0xB7_A906, 24, "qdivc", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `MOD`.
-    QMOD = 0xB7_A908, 24, "qmod", [], (INT, INT) -> (INT);
+    QMOD = 0xB7_A908, 24, "qmod", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `MODR`.
-    QMODR = 0xB7_A909, 24, "qmodr", [], (INT, INT) -> (INT);
+    QMODR = 0xB7_A909, 24, "qmodr", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `MODC`.
-    QMODC = 0xB7_A90A, 24, "qmodc", [], (INT, INT) -> (INT);
+    QMODC = 0xB7_A90A, 24, "qmodc", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `DIVMOD`.
-    QDIVMOD = 0xB7_A90C, 24, "qdivmod", [], (INT, INT) -> (INT, INT);
+    QDIVMOD = 0xB7_A90C, 24, "qdivmod", [], (INT, INT) -> (INT, INT), is never_failing;
     /// Quiet `DIVMODR`.
-    QDIVMODR = 0xB7_A90D, 24, "qdivmodr", [], (INT, INT) -> (INT, INT);
+    QDIVMODR = 0xB7_A90D, 24, "qdivmodr", [], (INT, INT) -> (INT, INT), is never_failing;
     /// Quiet `DIVMODC`.
-    QDIVMODC = 0xB7_A90E, 24, "qdivmodc", [], (INT, INT) -> (INT, INT);
+    QDIVMODC = 0xB7_A90E, 24, "qdivmodc", [], (INT, INT) -> (INT, INT), is never_failing;
 
     /// From `x w z`: the quotient and the remainder of `(x + w) / z`, rounded
     /// down.
@@ -339,11 +339,14 @@ ops! {
     ADDDIVMODC = 0xA902, 16, "adddivmodc", [], (INT, INT, INT) -> (INT, INT), since 4;
 
     /// Quiet `ADDDIVMOD`.
-    QADDDIVMOD = 0xB7_A900, 24, "qadddivmod", [], (INT, INT, INT) -> (INT, INT), since 4;
+    QADDDIVMOD = 0xB7_A900, 24, "qadddivmod", [], (INT, INT, INT) -> (INT, INT),
+        is never_failing, since 4;
     /// Quiet `ADDDIVMODR`.
-    QADDDIVMODR = 0xB7_A901, 24, "qadddivmodr", [], (INT, INT, INT) -> (INT, INT), since 4;
+    QADDDIVMODR = 0xB7_A901, 24, "qadddivmodr", [], (INT, INT, INT) -> (INT, INT),
+        is never_failing, since 4;
     /// Quiet `ADDDIVMODC`.
-    QADDDIVMODC = 0xB7_A902, 24, "qadddivmodc", [], (INT, INT, INT) -> (INT, INT), since 4;
+    QADDDIVMODC = 0xB7_A902, 24, "qadddivmodc", [], (INT, INT, INT) -> (INT, INT),
+        is never_failing, since 4;
 
     /// From `x y z`: the quotient of `x * y / z`, rounded down.
     MULDIV = 0xA984, 16, "muldiv", [], (INT, INT, INT) -> (INT);
@@ -367,23 +370,23 @@ ops! {
     MULDIVMODC = 0xA98E, 16, "muldivmodc", [], (INT, INT, INT) -> (INT, INT);
 
     /// Quiet `MULDIV`.
-    QMULDIV = 0xB7_A984, 24, "qmuldiv", [], (INT, INT, INT) -> (INT);
+    QMULDIV = 0xB7_A984, 24, "qmuldiv", [], (INT, INT, INT) -> (INT), is never_failing;
     /// Quiet `MULDIVR`.
-    QMULDIVR = 0xB7_A985, 24, "qmuldivr", [], (INT, INT, INT) -> (INT);
+    QMULDIVR = 0xB7_A985, 24, "qmuldivr", [], (INT, INT, INT) -> (INT), is never_failing;
     /// Quiet `MULDIVC`.
-    QMULDIVC = 0xB7_A986, 24, "qmuldivc", [], (INT, INT, INT) -> (INT);
+    QMULDIVC = 0xB7_A986, 24, "qmuldivc", [], (INT, INT, INT) -> (INT), is never_failing;
     /// Quiet `MULMOD`.
-    QMULMOD = 0xB7_A988, 24, "qmulmod", [], (INT, INT, INT) -> (INT);
+    QMULMOD = 0xB7_A988, 24, "qmulmod", [], (INT, INT, INT) -> (INT), is never_failing;
     /// Quiet `MULMODR`.
-    QMULMODR = 0xB7_A989, 24, "qmulmodr", [], (INT, INT, INT) -> (INT);
+    QMULMODR = 0xB7_A989, 24, "qmulmodr", [], (INT, INT, INT) -> (INT), is never_failing;
     /// Quiet `MULMODC`.
-    QMULMODC = 0xB7_A98A, 24, "qmulmodc", [], (INT, INT, INT) -> (INT);
+    QMULMODC = 0xB7_A98A, 24, "qmulmodc", [], (INT, INT, INT) -> (INT), is never_failing;
     /// Quiet `MULDIVMOD`.
-    QMULDIVMOD = 0xB7_A98C, 24, "qmuldivmod", [], (INT, INT, INT) -> (INT, INT);
+    QMULDIVMOD = 0xB7_A98C, 24, "qmuldivmod", [], (INT, INT, INT) -> (INT, INT), is never_failing;
     /// Quiet `MULDIVMODR`.
-    QMULDIVMODR = 0xB7_A98D, 24, "qmuldivmodr", [], (INT, INT, INT) -> (INT, INT);
+    QMULDIVMODR = 0xB7_A98D, 24, "qmuldivmodr", [], (INT, INT, INT) -> (INT, INT), is never_failing;
     /// Quiet `MULDIVMODC`.
-    QMULDIVMODC = 0xB7_A98E, 24, "qmuldivmodc", [], (INT, INT, INT) -> (INT, INT);
+    QMULDIVMODC = 0xB7_A98E, 24, "qmuldivmodc", [], (INT, INT, INT) -> (INT, INT), is never_failing;
 
     /// From `x y w z`: the quotient and the remainder of `(x * y + w) / z`,
     /// rounded down.
@@ -396,13 +399,14 @@ ops! {
     MULADDDIVMODC = 0xA982, 16, "muladddivmodc", [], (INT, INT, INT, INT) -> (INT, INT), since 4;
 
     /// Quiet `MULADDDIVMOD`.
-    QMULADDDIVMOD = 0xB7_A980, 24, "qmuladddivmod", [], (INT, INT, INT, INT) -> (INT, INT), since 4;
+    QMULADDDIVMOD = 0xB7_A980, 24, "qmuladddivmod", [], (INT, INT, INT, INT) -> (INT, INT),
+        is never_failing, since 4;
     /// Quiet `MULADDDIVMODR`.
     QMULADDDIVMODR = 0xB7_A981, 24, "qmuladddivmodr", [],
-        (INT, INT, INT, INT) -> (INT, INT), since 4;
+        (INT, INT, INT, INT) -> (INT, INT), is never_failing, since 4;
     /// Quiet `MULADDDIVMODC`.
     QMULADDDIVMODC = 0xB7_A982, 24, "qmuladddivmodc", [],
-        (INT, INT, INT, INT) -> (INT, INT), since 4;
+        (INT, INT, INT, INT) -> (INT, INT), is never_failing, since 4;
 
     /// From `x y`: the quotient of `x / 2^y`, rounded to the nearest.
     RSHIFTR = 0xA925, 16, "rshiftr", [], (INT, INT) -> (INT);
@@ -423,21 +427,21 @@ ops! {
     RSHIFTMODC = 0xA92E, 16, "rshiftmodc", [], (INT, INT) -> (INT, INT);
 
     /// Quiet `RSHIFTR`.
-    QRSHIFTR = 0xB7_A925, 24, "qrshiftr", [], (INT, INT) -> (INT);
+    QRSHIFTR = 0xB7_A925, 24, "qrshiftr", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `RSHIFTC`.
-    QRSHIFTC = 0xB7_A926, 24, "qrshiftc", [], (INT, INT) -> (INT);
+    QRSHIFTC = 0xB7_A926, 24, "qrshiftc", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `MODPOW2`.
-    QMODPOW2 = 0xB7_A928, 24, "qmodpow2", [], (INT, INT) -> (INT);
+    QMODPOW2 = 0xB7_A928, 24, "qmodpow2", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `MODPOW2R`.
-    QMODPOW2R = 0xB7_A929, 24, "qmodpow2r", [], (INT, INT) -> (INT);
+    QMODPOW2R = 0xB7_A929, 24, "qmodpow2r", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `MODPOW2C`.
-    QMODPOW2C = 0xB7_A92A, 24, "qmodpow2c", [], (INT, INT) -> (INT);
+    QMODPOW2C = 0xB7_A92A, 24, "qmodpow2c", [], (INT, INT) -> (INT), is never_failing;
     /// Quiet `RSHIFTMOD`.
-    QRSHIFTMOD = 0xB7_A92C, 24, "qrshiftmod", [], (INT, INT) -> (INT, INT);
+    QRSHIFTMOD = 0xB7_A92C, 24, "qrshiftmod", [], (INT, INT) -> (INT, INT), is never_failing;
     /// Quiet `RSHIFTMODR`.
-    QRSHIFTMODR = 0xB7_A92D, 24, "qrshiftmodr", [], (INT, INT) -> (INT, INT);
+    QRSHIFTMODR = 0xB7_A92D, 24, "qrshiftmodr", [], (INT, INT) -> (INT, INT), is never_failing;
     /// Quiet `RSHIFTMODC`.
-    QRSHIFTMODC = 0xB7_A92E, 24, "qrshiftmodc", [], (INT, INT) -> (INT, INT);
+    QRSHIFTMODC = 0xB7_A92E, 24, "qrshiftmodc", [], (INT, INT) -> (INT, INT), is never_failing;
 
     /// From `x w z`: the quotient and the remainder of `(x + w) / 2^z`, rounded
     /// down.
@@ -450,11 +454,14 @@ ops! {
     ADDRSHIFTMODC = 0xA922, 16, "addrshiftmodc", [], (INT, INT, INT) -> (INT, INT), since 4;
 
     /// Quiet `ADDRSHIFTMOD`.
-    QADDRSHIFTMOD = 0xB7_A920, 24, "qaddrshiftmod", [], (INT, INT, INT) -> (INT, INT), since 4;
+    QADDRSHIFTMOD = 0xB7_A920, 24, "qaddrshiftmod", [], (INT, INT, INT) -> (INT, INT),
+        is never_failing, since 4;
     /// Quiet `ADDRSHIFTMODR`.
-    QADDRSHIFTMODR = 0xB7_A921, 24, "qaddrshiftmodr", [], (INT, INT, INT) -> (INT, INT), since 4;
+    QADDRSHIFTMODR = 0xB7_A921, 24, "qaddrshiftmodr", [], (INT, INT, INT) -> (INT, INT),
+        is never_failing, since 4;
     /// Quiet `ADDRSHIFTMODC`.
-    QADDRSHIFTMODC = 0xB7_A922, 24, "qaddrshiftmodc", [], (INT, INT, INT) -> (INT, INT), since 4;
+    QADDRSHIFTMODC = 0xB7_A922, 24, "qaddrshiftmodc", [], (INT, INT, INT) -> (INT, INT),
+        is never_failing, since 4;
 
     /// From `x y z`: the quotient of `x * y / 2^z`, rounded down.
     MULRSHIFT = 0xA9A4, 16, "mulrshift", [], (INT, INT, INT) -> (INT);
@@ -479,23 +486,25 @@ ops! {
     MULRSHIFTCMOD = 0xA9AE, 16, "mulrshiftcmod", [], (INT, INT, INT) -> (INT, INT);
 
     /// Quiet `MULRSHIFT`.
-    QMULRSHIFT = 0xB7_A9A4, 24, "qmulrshift", [], (INT, INT, INT) -> (INT);
+    QMULRSHIFT = 0xB7_A9A4, 24, "qmulrshift", [], (INT, INT, INT) -> (INT), is never_failing;
     /// Quiet `MULRSHIFTR`.
-    QMULRSHIFTR = 0xB7_A9A5, 24, "qmulrshiftr", [], (INT, INT, INT) -> (INT);
+    QMULRSHIFTR = 0xB7_A9A5, 24, "qmulrshiftr", [], (INT, INT, INT) -> (INT), is never_failing;
     /// Quiet `MULRSHIFTC`.
-    QMULRSHIFTC = 0xB7_A9A6, 24, "qmulrshiftc", [], (INT, INT, INT) -> (INT);
+    QMULRSHIFTC = 0xB7_A9A6, 24, "qmulrshiftc", [], (INT, INT, INT) -> (INT), is never_failing;
     /// Quiet `MULMODPOW2`.
-    QMULMODPOW2 = 0xB7_A9A8, 24, "qmulmodpow2", [], (INT, INT, INT) -> (INT);
+    QMULMODPOW2 = 0xB7_A9A8, 24, "qmulmodpow2", [], (INT, INT, INT) -> (INT), is never_failing;
     /// Quiet `MULMODPOW2R`.
-    QMULMODPOW2R = 0xB7_A9A9, 24, "qmulmodpow2r", [], (INT, INT, INT) -> (INT);
+    QMULMODPOW2R = 0xB7_A9A9, 24, "qmulmodpow2r", [], (INT, INT, INT) -> (INT), is never_failing;
     /// Quiet `MULMODPOW2C`.
-    QMULMODPOW2C = 0xB7_A9AA, 24, "qmulmodpow2c", [], (INT, INT, INT) -> (INT);
+    QMULMODPOW2C = 0xB7_A9AA, 24, "qmulmodpow2c", [], (INT, INT, INT) -> (INT), is never_failing;
     /// Quiet `MULRSHIFTMOD`.
-    QMULRSHIFTMOD = 0xB7_A9AC, 24, "qmulrshiftmod", [], (INT, INT, INT) -> (INT, INT);
+    QMULRSHIFTMOD = 0xB7_A9AC, 24, "qmulrshiftmod", [], (INT, INT, INT) -> (INT, INT), is never_failing;
     /// Quiet `MULRSHIFTRMOD`.
-    QMULRSHIFTRMOD = 0xB7_A9AD, 24, "qmulrshiftrmod", [], (INT, INT, INT) -> (INT, INT);
+    QMULRSHIFTRMOD = 0xB7_A9AD, 24, "qmulrshiftrmod", [], (INT, INT, INT) -> (INT, INT),
+        is never_failing;
     /// Quiet `MULRSHIFTCMOD`.
-    QMULRSHIFTCMOD = 0xB7_A9AE, 24, "qmulrshiftcmod", [], (INT, INT, INT) -> (INT, INT);
+    QMULRSHIFTCMOD = 0xB7_A9AE, 24, "qmulrshiftcmod", [], (INT, INT, INT) -> (INT, INT),
+        is never_failing;
 
     /// From `x y w z`: the quotient and the remainder of `(x * y + w) / 2^z`,
     /// rounded down.
@@ -512,13 +521,13 @@ ops! {
 
     /// Quiet `MULADDRSHIFTMOD`.
     QMULADDRSHIFTMOD = 0xB7_A9A0, 24, "qmuladdrshiftmod", [],
-        (INT, INT, INT, INT) -> (INT, INT), since 4;
+        (INT, INT, INT, INT) -> (INT, INT), is never_failing, since 4;
     /// Quiet `MULADDRSHIFTRMOD`.
     QMULADDRSHIFTRMOD = 0xB7_A9A1, 24, "qmuladdrshiftrmod", [],
-        (INT, INT, INT, INT) -> (INT, INT), since 4;
+        (INT, INT, INT, INT) -> (INT, INT), is never_failing, since 4;
     /// Quiet `MULADDRSHIFTCMOD`.
     QMULADDRSHIFTCMOD = 0xB7_A9A2, 24, "qmuladdrshiftcmod", [],
-        (INT, INT, INT, INT) -> (INT, INT), since 4;
+        (INT, INT, INT, INT) -> (INT, INT), is never_failing, since 4;
 
     /// From `x y z`: the quotient of `x * 2^z / y`, rounded down.
     LSHIFTDIV = 0xA9C4, 16, "lshiftdiv", [], (INT, INT, INT) -> (INT);
@@ -543,23 +552,25 @@ ops! {
     LSHIFTDIVMODC = 0xA9CE, 16, "lshiftdivmodc", [], (INT, INT, INT) -> (INT, INT);
 
     /// Quiet `LSHIFTDIV`.
-    QLSHIFTDIV = 0xB7_A9C4, 24, "qlshiftdiv", [], (INT, INT, INT) -> (INT);
+    QLSHIFTDIV = 0xB7_A9C4, 24, "qlshiftdiv", [], (INT, INT, INT) -> (INT), is never_failing;
     /// Quiet `LSHIFTDIVR`.
-    QLSHIFTDIVR = 0xB7_A9C5, 24, "qlshiftdivr", [], (INT, INT, INT) -> (INT);
+    QLSHIFTDIVR = 0xB7_A9C5, 24, "qlshiftdivr", [], (INT, INT, INT) -> (INT), is never_failing;
     /// Quiet `LSHIFTDIVC`.
-    QLSHIFTDIVC = 0xB7_A9C6, 24, "qlshiftdivc", [], (INT, INT, INT) -> (INT);
+    QLSHIFTDIVC = 0xB7_A9C6, 24, "qlshiftdivc", [], (INT, INT, INT) -> (INT), is never_failing;
     /// Quiet `LSHIFTMOD`.
-    QLSHIFTMOD = 0xB7_A9C8, 24, "qlshiftmod", [], (INT, INT, INT) -> (INT);
+    QLSHIFTMOD = 0xB7_A9C8, 24, "qlshiftmod", [], (INT, INT, INT) -> (INT), is never_failing;
     /// Quiet `LSHIFTMODR`.
-    QLSHIFTMODR = 0xB7_A9C9, 24, "qlshiftmodr", [], (INT, INT, INT) -> (INT);
+    QLSHIFTMODR = 0xB7_A9C9, 24, "qlshiftmodr", [], (INT, INT, INT) -> (INT), is never_failing;
     /// Quiet `LSHIFTMODC`.
-    QLSHIFTMODC = 0xB7_A9CA, 24, "qlshiftmodc", [], (INT, INT, INT) -> (INT);
+    QLSHIFTMODC = 0xB7_A9CA, 24, "qlshiftmodc", [], (INT, INT, INT) -> (INT), is never_failing;
     /// Quiet `LSHIFTDIVMOD`.
-    QLSHIFTDIVMOD = 0xB7_A9CC, 24, "qlshiftdivmod", [], (INT, INT, INT) -> (INT, INT);
+    QLSHIFTDIVMOD = 0xB7_A9CC, 24, "qlshiftdivmod", [], (INT, INT, INT) -> (INT, INT), is never_failing;
     /// Quiet `LSHIFTDIVMODR`.
-    QLSHIFTDIVMODR = 0xB7_A9CD, 24, "qlshiftdivmodr", [], (INT, INT, INT) -> (INT, INT);
+    QLSHIFTDIVMODR = 0xB7_A9CD, 24, "qlshiftdivmodr", [], (INT, INT, INT) -> (INT, INT),
+        is never_failing;
     /// Quiet `LSHIFTDIVMODC`.
-    QLSHIFTDIVMODC = 0xB7_A9CE, 24, "qlshiftdivmodc", [], (INT, INT, INT) -> (INT, INT);
+    QLSHIFTDIVMODC = 0xB7_A9CE, 24, "qlshiftdivmodc", [], (INT, INT, INT) -> (INT, INT),
+        is never_failing;
 
     /// From `x w y z`: the quotient and the remainder of `(x * 2^z + w) / y`,
     /// rounded down.
@@ -576,13 +587,13 @@ ops! {
 
     /// Quiet `LSHIFTADDDIVMOD`.
     QLSHIFTADDDIVMOD = 0xB7_A9C0, 24, "qlshiftadddivmod", [],
-        (INT, INT, INT, INT) -> (INT, INT), since 4;
+        (INT, INT, INT, INT) -> (INT, INT), is never_failing, since 4;
     /// Quiet `LSHIFTADDDIVMODR`.
     QLSHIFTADDDIVMODR = 0xB7_A9C1, 24, "qlshiftadddivmodr", [],
-        (INT, INT, INT, INT) -> (INT, INT), since 4;
+        (INT, INT, INT, INT) -> (INT, INT), is never_failing, since 4;
     /// Quiet `LSHIFTADDDIVMODC`.
     QLSHIFTADDDIVMODC = 0xB7_A9C2, 24, "qlshiftadddivmodc", [],
-        (INT, INT, INT, INT) -> (INT, INT), since 4;
+        (INT, INT, INT, INT) -> (INT, INT), is never_failing, since 4;
 
     /// From `x`: the quotient of `x / 2^n`, rounded down.
     RSHIFT_N = 0xA934, 16, "rshift#", [number(8).plus(1)], (INT) -> (INT);

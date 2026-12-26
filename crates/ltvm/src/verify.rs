@@ -266,7 +266,7 @@ impl<'a> Checker<'a> {
                 }
             }
             Exit::Unreachable => {
-                let last = body.last().and_then(called_by);
+                let last = body.last().and_then(Inst::called);
                 let signature = last.and_then(|id| self.signature(id));
                 if signature.is_none_or(|signature| signature.gives.is_some()) {
                     self.report_at(at, Rule::ComesBack);
@@ -572,13 +572,6 @@ fn made_by(exit: &Exit, target: &Target) -> Option<usize> {
     };
     let is_yes = core::ptr::eq(yes, target);
     Some(if is_yes { more } else { less }.len())
-}
-
-fn called_by(inst: &Inst) -> Option<FunctionId> {
-    match (inst.op.effect(), inst.immediates.as_slice()) {
-        (Effect::Control(Control::CallMethod), [Immediate::Function(id)]) => Some(*id),
-        (_, _) => None,
-    }
 }
 
 /// None if the constant that it stands in is missing, which is told elsewhere.

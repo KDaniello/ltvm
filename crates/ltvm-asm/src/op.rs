@@ -1,12 +1,13 @@
 //! An instruction of TVM and what is true of it wherever it stands.
 
-use core::ops::RangeInclusive;
+use core::{cmp::Ordering, ops::RangeInclusive};
 
 use crate::{
     code::Operand,
     effect::Effect,
     layout::{Field, Layout},
     operand::find_misfit,
+    touch::{Parts, Touch},
 };
 
 /// The machine looks at this many bits to tell an instruction.
@@ -20,6 +21,7 @@ pub struct Op {
     name: &'static str,
     layout: &'static [Layout],
     effect: Effect,
+    touch: Touch,
     since: Version,
 }
 
@@ -58,8 +60,28 @@ impl Op {
             name,
             layout,
             effect,
+            touch: Touch::of(effect),
             since,
         }
+    }
+
+    /// With what the row tells itself in place of what follows from the effect.
+    pub(crate) const fn touching(self, reads: Parts, writes: Parts) -> Self {
+        let touch = Touch {
+            reads,
+            writes,
+            ..self.touch
+        };
+        Self { touch, ..self }
+    }
+
+    /// As a row tells that says `is never_failing`.
+    pub(crate) const fn never_failing(self) -> Self {
+        let touch = Touch {
+            can_fail: false,
+            ..self.touch
+        };
+        Self { touch, ..self }
     }
 
     /// The bits an instruction opens with. What is written into it follows.
@@ -97,6 +119,12 @@ impl Op {
         self.effect
     }
 
+    /// What it does besides taking values and giving others.
+    #[must_use]
+    pub fn touch(self) -> Touch {
+        self.touch
+    }
+
     /// The first version that runs it, zero if all of them do. An older one
     /// fails on it with exit code 6.
     #[must_use]
@@ -129,5 +157,18 @@ impl Op {
             rest = after;
         }
         None
+    }
+}
+
+/// By the codes, of which no two instructions share one.
+impl Ord for Op {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.codes().start().cmp(other.codes().start())
+    }
+}
+
+impl PartialOrd for Op {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
     }
 }

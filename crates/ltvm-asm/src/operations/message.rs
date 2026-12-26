@@ -27,29 +27,33 @@
 //! `SENDMSG` also returns the fee of the message. `SETLIBCODE` takes a library
 //! as a cell, `CHANGELIB` names it by its hash.
 
-use crate::value::{CELL, DICT, INT, SLICE, TUPLE};
+use crate::{
+    touch::{ACTIONS, CONTEXT},
+    value::{CELL, DICT, INT, SLICE, TUPLE},
+};
 
 ops! {
     /// Sends a message given as a cell. The mode on top tells how.
-    SENDRAWMSG = 0xFB00, 16, "sendrawmsg", [], (CELL, INT) -> ();
+    SENDRAWMSG = 0xFB00, 16, "sendrawmsg", [], (CELL, INT) -> (), touches ACTIONS => ACTIONS;
     /// Sends a message and returns its fee. With 1024 added to the mode it
     /// only counts the fee.
-    SENDMSG = 0xFB08, 16, "sendmsg", [], (CELL, INT) -> (INT), since 4;
+    SENDMSG = 0xFB08, 16, "sendmsg", [], (CELL, INT) -> (INT),
+        touches CONTEXT.or(ACTIONS) => ACTIONS, since 4;
 
     /// Reserves coins of the balance. The mode on top tells how the amount
     /// under it is counted.
-    RAWRESERVE = 0xFB02, 16, "rawreserve", [], (INT, INT) -> ();
+    RAWRESERVE = 0xFB02, 16, "rawreserve", [], (INT, INT) -> (), touches ACTIONS => ACTIONS;
     /// The same with extra currencies: their dictionary or null lies between
     /// the amount and the mode.
-    RAWRESERVEX = 0xFB03, 16, "rawreservex", [], (INT, DICT, INT) -> ();
+    RAWRESERVEX = 0xFB03, 16, "rawreservex", [], (INT, DICT, INT) -> (), touches ACTIONS => ACTIONS;
 
     /// Replaces the code of the contract. The new code works from the next run.
-    SETCODE = 0xFB04, 16, "setcode", [], (CELL) -> ();
+    SETCODE = 0xFB04, 16, "setcode", [], (CELL) -> (), touches ACTIONS => ACTIONS, is never_failing;
 
     /// Adds or removes a library, given as a cell. The mode on top tells which.
-    SETLIBCODE = 0xFB06, 16, "setlibcode", [], (CELL, INT) -> ();
+    SETLIBCODE = 0xFB06, 16, "setlibcode", [], (CELL, INT) -> (), touches ACTIONS => ACTIONS;
     /// The same for a library named by its hash.
-    CHANGELIB = 0xFB07, 16, "changelib", [], (INT, INT) -> ();
+    CHANGELIB = 0xFB07, 16, "changelib", [], (INT, INT) -> (), touches ACTIONS => ACTIONS;
 
     /// Takes an address apart into a tuple: its kind, then its fields.
     PARSEMSGADDR = 0xFA42, 16, "parsemsgaddr", [], (SLICE) -> (TUPLE);

@@ -2,13 +2,29 @@
 
 use alloc::vec::Vec;
 
-use ltvm_asm::{Int, Op, Register, arithmetic};
+use ltvm_asm::{Control, Effect, Int, Op, Register, arithmetic, control};
 
 use crate::{
     block::Value,
     data::{CellId, Data},
     module::FunctionId,
 };
+
+/// These throw by the number on top: if it is not zero, or if it is.
+const THROWS_IF: [Op; 5] = [
+    control::THROWIF_SHORT,
+    control::THROWIF,
+    control::THROWARGIF,
+    control::THROWANYIF,
+    control::THROWARGANYIF,
+];
+const THROWS_IF_NOT: [Op; 5] = [
+    control::THROWIFNOT_SHORT,
+    control::THROWIFNOT,
+    control::THROWARGIFNOT,
+    control::THROWANYIFNOT,
+    control::THROWARGANYIFNOT,
+];
 
 /// What an instruction does, takes and gives. The last value of a list is
 /// the one nearest the top of the stack.
@@ -21,7 +37,7 @@ pub struct Inst {
 }
 
 /// A part of the instruction itself, known before the contract runs.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Immediate {
     Number(Int),
     Register(Register),
@@ -34,6 +50,32 @@ pub enum Immediate {
 }
 
 impl Inst {
+    /// Whether it throws if the number on top is not zero, or if it is. None if
+    /// that is not what it does.
+    pub(crate) fn throws_if(&self) -> Option<bool> {
+        if THROWS_IF.contains(&self.op) {
+            Some(true)
+        } else {
+            THROWS_IF_NOT.contains(&self.op).then_some(false)
+        }
+    }
+
+    /// The function that is called here.
+    pub(crate) fn called(&self) -> Option<FunctionId> {
+        match (self.op.effect(), self.immediates.as_slice()) {
+            (Effect::Control(Control::CallMethod), [Immediate::Function(id)]) => Some(*id),
+            (_, _) => None,
+        }
+    }
+
+    /// The number that is written in it, if it is this instruction.
+    pub(crate) fn number_of(&self, op: Op) -> Option<i64> {
+        match self.immediates.as_slice() {
+            [Immediate::Number(number)] if self.op == op => number.to_i64(),
+            _ => None,
+        }
+    }
+
     /// The number, if all that the instruction does is push it. None if it takes
     /// more than 64 bits.
     #[must_use]

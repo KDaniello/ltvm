@@ -1,726 +1,726 @@
-name	takes	gives
-pushint_4	-	int
-pushint_8	-	int
-pushint_16	-	int
-pushint_long	-	int
-pushpow2	-	int
-pushpow2dec	-	int
-pushnegpow2	-	int
-pushnan	-	int
-add	int,int	int
-sub	int,int	int
-subr	int,int	int
-mul	int,int	int
-addint	int	int
-mulint	int	int
-inc	int	int
-dec	int	int
-negate	int	int
-qadd	int,int	int
-qsub	int,int	int
-qsubr	int,int	int
-qmul	int,int	int
-qaddint	int	int
-qmulint	int	int
-qinc	int	int
-qdec	int	int
-qnegate	int	int
-less	int,int	int
-leq	int,int	int
-equal	int,int	int
-neq	int,int	int
-geq	int,int	int
-greater	int,int	int
-lessint	int	int
-eqint	int	int
-neqint	int	int
-gtint	int	int
-cmp	int,int	int
-sgn	int	int
-qless	int,int	int
-qleq	int,int	int
-qequal	int,int	int
-qneq	int,int	int
-qgeq	int,int	int
-qgreater	int,int	int
-qlessint	int	int
-qeqint	int	int
-qneqint	int	int
-qgtint	int	int
-qcmp	int,int	int
-qsgn	int	int
-isnan	int	int
-chknan	int	int
-fits	int	int
-ufits	int	int
-fitsx	int,int	int
-ufitsx	int,int	int
-qfits	int	int
-qufits	int	int
-qfitsx	int,int	int
-qufitsx	int,int	int
-bitsize	int	int
-ubitsize	int	int
-qbitsize	int	int
-qubitsize	int	int
-min	int,int	int
-max	int,int	int
-minmax	int,int	int,int
-abs	int	int
-qmin	int,int	int
-qmax	int,int	int
-qminmax	int,int	int,int
-qabs	int	int
-and	int,int	int
-or	int,int	int
-xor	int,int	int
-not	int	int
-qand	int,int	int
-qor	int,int	int
-qxor	int,int	int
-qnot	int	int
-lshift	int	int
-lshift_var	int,int	int
-rshift	int	int
-rshift_var	int,int	int
-rshift_alt	int,int	int
-pow2	int	int
-qlshift	int	int
-qlshift_var	int,int	int
-qrshift	int	int
-qrshift_var	int,int	int
-qrshift_alt	int,int	int
-qpow2	int	int
-div	int,int	int
-divr	int,int	int
-divc	int,int	int
-mod	int,int	int
-modr	int,int	int
-modc	int,int	int
-divmod	int,int	int,int
-divmodr	int,int	int,int
-divmodc	int,int	int,int
-qdiv	int,int	int
-qdivr	int,int	int
-qdivc	int,int	int
-qmod	int,int	int
-qmodr	int,int	int
-qmodc	int,int	int
-qdivmod	int,int	int,int
-qdivmodr	int,int	int,int
-qdivmodc	int,int	int,int
-adddivmod	int,int,int	int,int
-adddivmodr	int,int,int	int,int
-adddivmodc	int,int,int	int,int
-qadddivmod	int,int,int	int,int
-qadddivmodr	int,int,int	int,int
-qadddivmodc	int,int,int	int,int
-muldiv	int,int,int	int
-muldivr	int,int,int	int
-muldivc	int,int,int	int
-mulmod	int,int,int	int
-mulmodr	int,int,int	int
-mulmodc	int,int,int	int
-muldivmod	int,int,int	int,int
-muldivmodr	int,int,int	int,int
-muldivmodc	int,int,int	int,int
-qmuldiv	int,int,int	int
-qmuldivr	int,int,int	int
-qmuldivc	int,int,int	int
-qmulmod	int,int,int	int
-qmulmodr	int,int,int	int
-qmulmodc	int,int,int	int
-qmuldivmod	int,int,int	int,int
-qmuldivmodr	int,int,int	int,int
-qmuldivmodc	int,int,int	int,int
-muladddivmod	int,int,int,int	int,int
-muladddivmodr	int,int,int,int	int,int
-muladddivmodc	int,int,int,int	int,int
-qmuladddivmod	int,int,int,int	int,int
-qmuladddivmodr	int,int,int,int	int,int
-qmuladddivmodc	int,int,int,int	int,int
-rshiftr	int,int	int
-rshiftc	int,int	int
-modpow2	int,int	int
-modpow2r	int,int	int
-modpow2c	int,int	int
-rshiftmod	int,int	int,int
-rshiftmodr	int,int	int,int
-rshiftmodc	int,int	int,int
-qrshiftr	int,int	int
-qrshiftc	int,int	int
-qmodpow2	int,int	int
-qmodpow2r	int,int	int
-qmodpow2c	int,int	int
-qrshiftmod	int,int	int,int
-qrshiftmodr	int,int	int,int
-qrshiftmodc	int,int	int,int
-addrshiftmod	int,int,int	int,int
-addrshiftmodr	int,int,int	int,int
-addrshiftmodc	int,int,int	int,int
-qaddrshiftmod	int,int,int	int,int
-qaddrshiftmodr	int,int,int	int,int
-qaddrshiftmodc	int,int,int	int,int
-mulrshift	int,int,int	int
-mulrshiftr	int,int,int	int
-mulrshiftc	int,int,int	int
-mulmodpow2	int,int,int	int
-mulmodpow2r	int,int,int	int
-mulmodpow2c	int,int,int	int
-mulrshiftmod	int,int,int	int,int
-mulrshiftrmod	int,int,int	int,int
-mulrshiftcmod	int,int,int	int,int
-qmulrshift	int,int,int	int
-qmulrshiftr	int,int,int	int
-qmulrshiftc	int,int,int	int
-qmulmodpow2	int,int,int	int
-qmulmodpow2r	int,int,int	int
-qmulmodpow2c	int,int,int	int
-qmulrshiftmod	int,int,int	int,int
-qmulrshiftrmod	int,int,int	int,int
-qmulrshiftcmod	int,int,int	int,int
-muladdrshiftmod	int,int,int,int	int,int
-muladdrshiftrmod	int,int,int,int	int,int
-muladdrshiftcmod	int,int,int,int	int,int
-qmuladdrshiftmod	int,int,int,int	int,int
-qmuladdrshiftrmod	int,int,int,int	int,int
-qmuladdrshiftcmod	int,int,int,int	int,int
-lshiftdiv	int,int,int	int
-lshiftdivr	int,int,int	int
-lshiftdivc	int,int,int	int
-lshiftmod	int,int,int	int
-lshiftmodr	int,int,int	int
-lshiftmodc	int,int,int	int
-lshiftdivmod	int,int,int	int,int
-lshiftdivmodr	int,int,int	int,int
-lshiftdivmodc	int,int,int	int,int
-qlshiftdiv	int,int,int	int
-qlshiftdivr	int,int,int	int
-qlshiftdivc	int,int,int	int
-qlshiftmod	int,int,int	int
-qlshiftmodr	int,int,int	int
-qlshiftmodc	int,int,int	int
-qlshiftdivmod	int,int,int	int,int
-qlshiftdivmodr	int,int,int	int,int
-qlshiftdivmodc	int,int,int	int,int
-lshiftadddivmod	int,int,int,int	int,int
-lshiftadddivmodr	int,int,int,int	int,int
-lshiftadddivmodc	int,int,int,int	int,int
-qlshiftadddivmod	int,int,int,int	int,int
-qlshiftadddivmodr	int,int,int,int	int,int
-qlshiftadddivmodc	int,int,int,int	int,int
-rshift#	int	int
-rshiftr#	int	int
-rshiftc#	int	int
-modpow2#	int	int
-modpow2r#	int	int
-modpow2c#	int	int
-rshift#mod	int	int,int
-rshiftr#mod	int	int,int
-rshiftc#mod	int	int,int
-addrshift#mod	int,int	int,int
-addrshiftr#mod	int,int	int,int
-addrshiftc#mod	int,int	int,int
-mulrshift#	int,int	int
-mulrshiftr#	int,int	int
-mulrshiftc#	int,int	int
-mulmodpow2#	int,int	int
-mulmodpow2r#	int,int	int
-mulmodpow2c#	int,int	int
-mulrshift#mod	int,int	int,int
-mulrshiftr#mod	int,int	int,int
-mulrshiftc#mod	int,int	int,int
-muladdrshift#mod	int,int,int	int,int
-muladdrshiftr#mod	int,int,int	int,int
-muladdrshiftc#mod	int,int,int	int,int
-lshift#div	int,int	int
-lshift#divr	int,int	int
-lshift#divc	int,int	int
-lshift#mod	int,int	int
-lshift#modr	int,int	int
-lshift#modc	int,int	int
-lshift#divmod	int,int	int,int
-lshift#divmodr	int,int	int,int
-lshift#divmodc	int,int	int,int
-lshift#adddivmod	int,int,int	int,int
-lshift#adddivmodr	int,int,int	int,int
-lshift#adddivmodc	int,int,int	int,int
-newc	-	builder
-endc	builder	cell
-endxc	builder,int	cell
-sti	int,builder	builder
-stir	builder,int	builder
-sti_alt	int,builder	builder
-stu	int,builder	builder
-stur	builder,int	builder
-stu_alt	int,builder	builder
-stix	int,builder,int	builder
-stixr	builder,int,int	builder
-stux	int,builder,int	builder
-stuxr	builder,int,int	builder
-stile4	int,builder	builder
-stule4	int,builder	builder
-stile8	int,builder	builder
-stule8	int,builder	builder
-stgrams	builder,int	builder
-stvarint16	builder,int	builder
-stvaruint32	builder,int	builder
-stvarint32	builder,int	builder
-stref	cell,builder	builder
-stref_alt	cell,builder	builder
-strefr	builder,cell	builder
-stbref	builder,builder	builder
-stbrefr	builder,builder	builder
-endcst	builder,builder	builder
-strefconst	builder	builder
-stref2const	builder	builder
-stslice	slice,builder	builder
-stslice_alt	slice,builder	builder
-stslicer	builder,slice	builder
-stb	builder,builder	builder
-stbr	builder,builder	builder
-stsliceconst	builder	builder
-strefq	cell,builder	cell,builder,int; builder,int
-strefrq	builder,cell	builder,cell,int; builder,int
-stbrefq	builder,builder	builder,builder,int; builder,int
-stbrefrq	builder,builder	builder,builder,int; builder,int
-stsliceq	slice,builder	slice,builder,int; builder,int
-stslicerq	builder,slice	builder,slice,int; builder,int
-stbq	builder,builder	builder,builder,int; builder,int
-stbrq	builder,builder	builder,builder,int; builder,int
-ststdaddr	slice,builder	builder
-stoptstdaddr	slice or null,builder	builder
-ststdaddrq	slice,builder	slice,builder,int; builder,int
-stoptstdaddrq	any,builder	any,builder,int; builder,int
-stzeroes	builder,int	builder
-stones	builder,int	builder
-stsame	builder,int,int	builder
-bbits	builder	int
-brefs	builder	int
-bbitrefs	builder	int,int
-bdepth	builder	int
-brembits	builder	int
-bremrefs	builder	int
-brembitrefs	builder	int,int
-bchkbits	builder	-
-bchkbits_var	builder,int	-
-bchkrefs	builder,int	-
-bchkbitrefs	builder,int,int	-
-bchkbitsq	builder	int
-bchkbitsq_var	builder,int	int
-bchkrefsq	builder,int	int
-bchkbitrefsq	builder,int,int	int
-btos	builder	slice
-ctos	cell	slice
-xctos	cell	slice,int
-xload	cell	cell
-xloadq	cell	cell,int; int
-ends	slice	-
-ldi	slice	int,slice
-ldi_alt	slice	int,slice
-pldi	slice	int
-ldu	slice	int,slice
-ldu_alt	slice	int,slice
-pldu	slice	int
-ldix	slice,int	int,slice
-pldix	slice,int	int
-ldux	slice,int	int,slice
-pldux	slice,int	int
-plduz	slice	slice,int
-ldiq	slice	int,slice,int; slice,int
-pldiq	slice	int,int; int
-lduq	slice	int,slice,int; slice,int
-plduq	slice	int,int; int
-ldixq	slice,int	int,slice,int; slice,int
-pldixq	slice,int	int,int; int
-lduxq	slice,int	int,slice,int; slice,int
-plduxq	slice,int	int,int; int
-ldile4	slice	int,slice
-pldile4	slice	int
-ldule4	slice	int,slice
-pldule4	slice	int
-ldile8	slice	int,slice
-pldile8	slice	int
-ldule8	slice	int,slice
-pldule8	slice	int
-ldile4q	slice	int,slice,int; slice,int
-pldile4q	slice	int,int; int
-ldule4q	slice	int,slice,int; slice,int
-pldule4q	slice	int,int; int
-ldile8q	slice	int,slice,int; slice,int
-pldile8q	slice	int,int; int
-ldule8q	slice	int,slice,int; slice,int
-pldule8q	slice	int,int; int
-ldgrams	slice	int,slice
-ldvarint16	slice	int,slice
-ldvaruint32	slice	int,slice
-ldvarint32	slice	int,slice
-ldref	slice	cell,slice
-ldrefrtos	slice	slice,slice
-pldrefidx	slice	cell
-pldrefvar	slice,int	cell
-ldslice	slice	slice,slice
-ldslice_alt	slice	slice,slice
-ldslicex	slice,int	slice,slice
-pldslice	slice	slice
-pldslicex	slice,int	slice
-ldsliceq	slice	slice,slice,int; slice,int
-ldslicexq	slice,int	slice,slice,int; slice,int
-pldsliceq	slice	slice,int; int
-pldslicexq	slice,int	slice,int; int
-ldmsgaddr	slice	slice,slice
-ldstdaddr	slice	slice,slice
-ldoptstdaddr	slice	slice or null,slice
-ldmsgaddrq	slice	slice,slice,int; slice,int
-ldstdaddrq	slice	slice,slice,int; slice,int
-ldoptstdaddrq	slice	slice or null,slice,int; slice,int
-ldzeroes	slice	int,slice
-ldones	slice	int,slice
-ldsame	slice,int	int,slice
-sdcutfirst	slice,int	slice
-sdskipfirst	slice,int	slice
-sdcutlast	slice,int	slice
-sdskiplast	slice,int	slice
-sdsubstr	slice,int,int	slice
-scutfirst	slice,int,int	slice
-sskipfirst	slice,int,int	slice
-scutlast	slice,int,int	slice
-sskiplast	slice,int,int	slice
-subslice	slice,int,int,int,int	slice
-split	slice,int,int	slice,slice
-splitq	slice,int,int	slice,slice,int; slice,int
-sdbegins	slice	slice
-sdbeginsx	slice,slice	slice
-sdbeginsq	slice	slice,int
-sdbeginsxq	slice,slice	slice,int
-schkbits	slice,int	-
-schkrefs	slice,int	-
-schkbitrefs	slice,int,int	-
-schkbitsq	slice,int	int
-schkrefsq	slice,int	int
-schkbitrefsq	slice,int,int	int
-sbits	slice	int
-srefs	slice	int
-sbitrefs	slice	int,int
-sdepth	slice	int
-sempty	slice	int
-sdempty	slice	int
-srempty	slice	int
-sdfirst	slice	int
-sdeq	slice,slice	int
-sdlexcmp	slice,slice	int
-sdpfx	slice,slice	int
-sdpfxrev	slice,slice	int
-sdppfx	slice,slice	int
-sdppfxrev	slice,slice	int
-sdsfx	slice,slice	int
-sdsfxrev	slice,slice	int
-sdpsfx	slice,slice	int
-sdpsfxrev	slice,slice	int
-sdcntlead0	slice	int
-sdcntlead1	slice	int
-sdcnttrail0	slice	int
-sdcnttrail1	slice	int
-cdepth	cell or null	int
-cdepthi	cell	int
-cdepthix	cell,int	int
-clevel	cell	int
-clevelmask	cell	int
-chashi	cell	int
-chashix	cell,int	int
-cdatasize	cell or null,int	int,int,int
-sdatasize	slice,int	int,int,int
-cdatasizeq	cell or null,int	int,int,int,int; int
-sdatasizeq	slice,int	int,int,int,int; int
-pushref	-	cell
-pushrefslice	-	slice
-pushslice	-	slice
-pushslice_refs	-	slice
-pushslice_long	-	slice
-now	-	int
-blocklt	-	int
-ltime	-	int
-prevblocksinfotuple	-	tuple
-prevmcblocks	-	tuple
-prevkeyblock	-	tuple
-prevmcblocks_100	-	tuple
-myaddr	-	slice
-mycode	-	cell
-balance	-	tuple
-getextrabalance	int	int
-storagefees	-	int
-duepayment	-	int
-getprecompiledgas	-	null
-incomingvalue	-	tuple
-inmsgparams	-	tuple
-inmsg_bounce	-	int
-inmsg_bounced	-	int
-inmsg_src	-	slice
-inmsg_fwdfee	-	int
-inmsg_lt	-	int
-inmsg_utime	-	int
-inmsg_origvalue	-	int
-inmsg_value	-	int
-inmsg_valueextra	-	null
-inmsg_stateinit	-	null
-inmsgparam	-	int
-configroot	-	cell
-configdict	-	cell,int
-configparam	int	cell,int; int
-configoptparam	int	cell or null
-unpackedconfigtuple	-	tuple
-globalid	-	int
-getgasfee	int,int	int
-getgasfeesimple	int,int	int
-getstoragefee	int,int,int,int	int
-getforwardfee	int,int,int	int
-getforwardfeesimple	int,int,int	int
-getoriginalfwdfee	int,int	int
-getparam	-	int
-getparamlong	-	int or slice
-getparamlong2	-	int
-randu256	-	int
-rand	int	int
-randseed	-	int
-setrand	int	-
-addrand	int	-
-accept	-	-
-setgaslimit	int	-
-gasconsumed	-	int
-commit	-	-
-getglob	-	int or null
-getglobvar	int	int or tuple or null
-setglob	any	-
-setglobvar	any,int	-
-setcp	-	-
-setcp_short	-	fails
-setcpx	int	-
-condsel	int,any,any	any
-condselchk	int,int or cell or slice,int or cell or slice	int or cell or slice or builder or tuple or cont
-throwif_short	int	-
-throwif	int	-
-throwargif	any,int	-
-throwanyif	int,int	-
-throwarganyif	any,int,int	-
-throwifnot_short	int	-
-throwifnot	int	-
-throwargifnot	any,int	-
-throwanyifnot	int,int	-
-throwarganyifnot	any,int,int	-
-bless	slice	cont
-setnumvarargs	cont,int	cont
-setcontctrx	cell or tuple or cont,cont,int	cont
-hashcu	cell	int
-hashsu	slice	int
-hashbu	builder	int
-sha256u	slice	int
-hashext	slice or builder,slice or builder,int	int or tuple
-hashextr	slice or builder,slice or builder,int	int or tuple
-hashexta	builder,slice or builder,slice or builder,int	builder
-hashextar	builder,slice or builder,slice or builder,int	builder
-chksignu	int,slice,int	int
-chksigns	slice,slice,int	int
-p256_chksignu	int,slice,slice	int
-p256_chksigns	slice,slice,slice	int
-ecrecover	int,int,int,int	int,int,int,int; int
-secp256k1_xonly_pubkey_tweak_add	int,int	int,int,int,int; int
-rist255_fromhash	int,int	int
-rist255_validate	int	-
-rist255_add	int,int	int
-rist255_sub	int,int	int
-rist255_mul	int,int	int
-rist255_mulbase	int	int
-rist255_pushl	-	int
-rist255_qvalidate	int	int
-rist255_qadd	int,int	int,int; int
-rist255_qsub	int,int	int,int; int
-rist255_qmul	int,int	int,int; int
-rist255_qmulbase	int	int,int
-bls_verify	slice,slice,slice	int
-bls_g1_add	slice,slice	slice
-bls_g1_sub	slice,slice	slice
-bls_g1_neg	slice	slice
-bls_g1_mul	slice,int	slice
-bls_g1_zero	-	slice
-bls_map_to_g1	slice	slice
-bls_g1_ingroup	slice	int
-bls_g1_iszero	slice	int
-bls_g2_add	slice,slice	slice
-bls_g2_sub	slice,slice	slice
-bls_g2_neg	slice	slice
-bls_g2_mul	slice,int	slice
-bls_g2_zero	-	slice
-bls_map_to_g2	slice	slice
-bls_g2_ingroup	slice	int
-bls_g2_iszero	slice	int
-bls_pushr	-	int
-debugstr	-	-
-debug	-	-
-debug_1	-	-
-debug_2	-	-
-dictget	slice,cell or null,int	slice,int; int
-dictiget	int,cell or null,int	slice,int; int
-dictuget	int,cell or null,int	slice,int; int
-dictgetref	slice,cell or null,int	cell,int; int
-dictigetref	int,cell or null,int	cell,int; int
-dictugetref	int,cell or null,int	cell,int; int
-dictgetoptref	slice,cell or null,int	null
-dictigetoptref	int,cell or null,int	null
-dictugetoptref	int,cell or null,int	null
-dictset	slice,slice,cell or null,int	cell
-dictiset	slice,int,cell or null,int	cell
-dictuset	slice,int,cell or null,int	cell
-dictsetref	cell,slice,cell or null,int	cell
-dictisetref	cell,int,cell or null,int	cell
-dictusetref	cell,int,cell or null,int	cell
-dictsetb	builder,slice,cell or null,int	cell
-dictisetb	builder,int,cell or null,int	cell
-dictusetb	builder,int,cell or null,int	cell
-dictsetget	slice,slice,cell or null,int	cell,slice,int; cell,int
-dictisetget	slice,int,cell or null,int	cell,slice,int; cell,int
-dictusetget	slice,int,cell or null,int	cell,slice,int; cell,int
-dictsetgetref	cell,slice,cell or null,int	cell,cell,int; cell,int
-dictisetgetref	cell,int,cell or null,int	cell,cell,int; cell,int
-dictusetgetref	cell,int,cell or null,int	cell,cell,int; cell,int
-dictsetgetb	builder,slice,cell or null,int	cell,slice,int; cell,int
-dictisetgetb	builder,int,cell or null,int	cell,slice,int; cell,int
-dictusetgetb	builder,int,cell or null,int	cell,slice,int; cell,int
-dictsetgetoptref	cell or null,slice,cell or null,int	cell or null,null
-dictisetgetoptref	cell or null,int,cell or null,int	cell or null,null
-dictusetgetoptref	cell or null,int,cell or null,int	cell or null,null
-dictadd	slice,slice,cell or null,int	cell,int
-dictiadd	slice,int,cell or null,int	cell,int
-dictuadd	slice,int,cell or null,int	cell,int
-dictaddref	cell,slice,cell or null,int	cell,int
-dictiaddref	cell,int,cell or null,int	cell,int
-dictuaddref	cell,int,cell or null,int	cell,int
-dictaddb	builder,slice,cell or null,int	cell,int
-dictiaddb	builder,int,cell or null,int	cell,int
-dictuaddb	builder,int,cell or null,int	cell,int
-dictaddget	slice,slice,cell or null,int	cell,slice,int; cell,int
-dictiaddget	slice,int,cell or null,int	cell,slice,int; cell,int
-dictuaddget	slice,int,cell or null,int	cell,slice,int; cell,int
-dictaddgetref	cell,slice,cell or null,int	cell,cell,int; cell,int
-dictiaddgetref	cell,int,cell or null,int	cell,cell,int; cell,int
-dictuaddgetref	cell,int,cell or null,int	cell,cell,int; cell,int
-dictaddgetb	builder,slice,cell or null,int	cell,slice,int; cell,int
-dictiaddgetb	builder,int,cell or null,int	cell,slice,int; cell,int
-dictuaddgetb	builder,int,cell or null,int	cell,slice,int; cell,int
-dictreplace	slice,slice,cell or null,int	cell or null,int
-dictireplace	slice,int,cell or null,int	cell or null,int
-dictureplace	slice,int,cell or null,int	cell or null,int
-dictreplaceref	cell,slice,cell or null,int	cell or null,int
-dictireplaceref	cell,int,cell or null,int	cell or null,int
-dictureplaceref	cell,int,cell or null,int	cell or null,int
-dictreplaceb	builder,slice,cell or null,int	cell or null,int
-dictireplaceb	builder,int,cell or null,int	cell or null,int
-dictureplaceb	builder,int,cell or null,int	cell or null,int
-dictreplaceget	slice,slice,cell or null,int	cell,slice,int; cell or null,int
-dictireplaceget	slice,int,cell or null,int	cell,slice,int; cell or null,int
-dictureplaceget	slice,int,cell or null,int	cell,slice,int; cell or null,int
-dictreplacegetref	cell,slice,cell or null,int	cell,cell,int; cell or null,int
-dictireplacegetref	cell,int,cell or null,int	cell,cell,int; cell or null,int
-dictureplacegetref	cell,int,cell or null,int	cell,cell,int; cell or null,int
-dictreplacegetb	builder,slice,cell or null,int	cell,slice,int; cell or null,int
-dictireplacegetb	builder,int,cell or null,int	cell,slice,int; cell or null,int
-dictureplacegetb	builder,int,cell or null,int	cell,slice,int; cell or null,int
-dictdel	slice,cell or null,int	cell or null,int
-dictidel	int,cell or null,int	cell or null,int
-dictudel	int,cell or null,int	cell or null,int
-dictdelget	slice,cell or null,int	cell or null,slice,int; cell or null,int
-dictidelget	int,cell or null,int	cell or null,slice,int; cell or null,int
-dictudelget	int,cell or null,int	cell or null,slice,int; cell or null,int
-dictdelgetref	slice,cell or null,int	cell,cell,int; cell or null,int
-dictidelgetref	int,cell or null,int	cell,cell,int; cell or null,int
-dictudelgetref	int,cell or null,int	cell,cell,int; cell or null,int
-dictmin	cell or null,int	slice,slice,int; int
-dictimin	cell or null,int	slice,int,int; int
-dictumin	cell or null,int	slice,int,int; int
-dictminref	cell or null,int	cell,slice,int; int
-dictiminref	cell or null,int	cell,int,int; int
-dictuminref	cell or null,int	cell,int,int; int
-dictmax	cell or null,int	slice,slice,int; int
-dictimax	cell or null,int	slice,int,int; int
-dictumax	cell or null,int	slice,int,int; int
-dictmaxref	cell or null,int	cell,slice,int; int
-dictimaxref	cell or null,int	cell,int,int; int
-dictumaxref	cell or null,int	cell,int,int; int
-dictremmin	cell or null,int	cell or null,slice,slice,int; null,int
-dictiremmin	cell or null,int	cell or null,slice,int,int; null,int
-dicturemmin	cell or null,int	cell or null,slice,int,int; null,int
-dictremminref	cell or null,int	cell,cell,slice,int; null,int
-dictiremminref	cell or null,int	cell,cell,int,int; null,int
-dicturemminref	cell or null,int	cell,cell,int,int; null,int
-dictremmax	cell or null,int	cell or null,slice,slice,int; null,int
-dictiremmax	cell or null,int	cell or null,slice,int,int; null,int
-dicturemmax	cell or null,int	cell or null,slice,int,int; null,int
-dictremmaxref	cell or null,int	cell,cell,slice,int; null,int
-dictiremmaxref	cell or null,int	cell,cell,int,int; null,int
-dicturemmaxref	cell or null,int	cell,cell,int,int; null,int
-dictgetnext	slice,cell or null,int	slice,slice,int; int
-dictigetnext	int,cell or null,int	slice,int,int; int
-dictugetnext	int,cell or null,int	slice,int,int; int
-dictgetnexteq	slice,cell or null,int	slice,slice,int; int
-dictigetnexteq	int,cell or null,int	slice,int,int; int
-dictugetnexteq	int,cell or null,int	slice,int,int; int
-dictgetprev	slice,cell or null,int	slice,slice,int; int
-dictigetprev	int,cell or null,int	slice,int,int; int
-dictugetprev	int,cell or null,int	slice,int,int; int
-dictgetpreveq	slice,cell or null,int	slice,slice,int; int
-dictigetpreveq	int,cell or null,int	slice,int,int; int
-dictugetpreveq	int,cell or null,int	slice,int,int; int
-subdictget	slice,int,cell or null,int	cell or null
-subdictiget	int,int,cell or null,int	cell or null
-subdictuget	int,int,cell or null,int	cell or null
-subdictrpget	slice,int,cell or null,int	cell or null
-subdictirpget	int,int,cell or null,int	cell or null
-subdicturpget	int,int,cell or null,int	cell or null
-stdict	cell or null,builder	builder
-lddict	slice	cell or null,slice
-plddict	slice	cell or null
-lddictq	slice	cell or null,slice,int; slice,int
-plddictq	slice	cell or null,int; int
-lddicts	slice	slice,slice
-plddicts	slice	slice
-skipdict	slice	slice
-pfxdictset	slice,slice,cell or null,int	cell or null,int
-pfxdictadd	slice,slice,cell or null,int	cell or null,int
-pfxdictreplace	slice,slice,cell or null,int	cell or null,int
-pfxdictdel	slice,cell or null,int	cell or null,int
-pfxdictget	slice,cell,int	slice,slice,slice
-pfxdictgetq	slice,cell or null,int	slice,slice,slice,int; slice,int
-sendrawmsg	cell,int	-
-sendmsg	cell,int	int
-rawreserve	int,int	-
-rawreservex	int,cell or null,int	-
-setcode	cell	-
-setlibcode	cell,int	-
-changelib	int,int	-
-parsemsgaddr	slice	tuple
-parsemsgaddrq	slice	tuple,int; int
-rewritestdaddr	slice	int,int
-rewritestdaddrq	slice	int,int,int; int
-rewritevaraddr	slice	int,slice
-rewritevaraddrq	slice	int,slice,int; int
-tuple	any,any	tuple
-tuplevar	any,any,int	tuple
-untuple	tuple	int or null,int or null
-unpackfirst	tuple	int or tuple or null,int or tuple or null
-index	tuple	int or tuple or null
-indexvar	tuple,int	int or tuple or null
-indexq	tuple or null	int or tuple or null
-indexvarq	tuple or null,int	int or tuple or null
-index2	tuple	int or tuple
-index3	tuple	int
-last	tuple	int or tuple or null
-setindex	tuple,any	tuple
-setindexvar	tuple,any,int	tuple
-setindexq	tuple or null,any	tuple or null
-setindexvarq	tuple or null,any,int	tuple or null
-tpush	tuple,any	tuple
-tpop	tuple	tuple,int or tuple or null
-tlen	tuple	int
-qtlen	any	int
-istuple	any	int
-isnull	any	int
-pushnull	-	null
+name	takes	gives	reads	writes	fails
+pushint_4	-	int	nothing	nothing	never
+pushint_8	-	int	nothing	nothing	never
+pushint_16	-	int	nothing	nothing	never
+pushint_long	-	int	nothing	nothing	never
+pushpow2	-	int	nothing	nothing	never
+pushpow2dec	-	int	nothing	nothing	never
+pushnegpow2	-	int	nothing	nothing	never
+pushnan	-	int	nothing	nothing	never
+add	int,int	int	nothing	nothing	4
+sub	int,int	int	nothing	nothing	4
+subr	int,int	int	nothing	nothing	4
+mul	int,int	int	nothing	nothing	4
+addint	int	int	nothing	nothing	4
+mulint	int	int	nothing	nothing	4
+inc	int	int	nothing	nothing	4
+dec	int	int	nothing	nothing	4
+negate	int	int	nothing	nothing	4
+qadd	int,int	int	nothing	nothing	never
+qsub	int,int	int	nothing	nothing	never
+qsubr	int,int	int	nothing	nothing	never
+qmul	int,int	int	nothing	nothing	never
+qaddint	int	int	nothing	nothing	never
+qmulint	int	int	nothing	nothing	never
+qinc	int	int	nothing	nothing	never
+qdec	int	int	nothing	nothing	never
+qnegate	int	int	nothing	nothing	never
+less	int,int	int	nothing	nothing	4
+leq	int,int	int	nothing	nothing	4
+equal	int,int	int	nothing	nothing	4
+neq	int,int	int	nothing	nothing	4
+geq	int,int	int	nothing	nothing	4
+greater	int,int	int	nothing	nothing	4
+lessint	int	int	nothing	nothing	4
+eqint	int	int	nothing	nothing	4
+neqint	int	int	nothing	nothing	4
+gtint	int	int	nothing	nothing	4
+cmp	int,int	int	nothing	nothing	4
+sgn	int	int	nothing	nothing	4
+qless	int,int	int	nothing	nothing	never
+qleq	int,int	int	nothing	nothing	never
+qequal	int,int	int	nothing	nothing	never
+qneq	int,int	int	nothing	nothing	never
+qgeq	int,int	int	nothing	nothing	never
+qgreater	int,int	int	nothing	nothing	never
+qlessint	int	int	nothing	nothing	never
+qeqint	int	int	nothing	nothing	never
+qneqint	int	int	nothing	nothing	never
+qgtint	int	int	nothing	nothing	never
+qcmp	int,int	int	nothing	nothing	never
+qsgn	int	int	nothing	nothing	never
+isnan	int	int	nothing	nothing	never
+chknan	int	int	nothing	nothing	4
+fits	int	int	nothing	nothing	4
+ufits	int	int	nothing	nothing	4
+fitsx	int,int	int	nothing	nothing	4 5
+ufitsx	int,int	int	nothing	nothing	4 5
+qfits	int	int	nothing	nothing	never
+qufits	int	int	nothing	nothing	never
+qfitsx	int,int	int	nothing	nothing	5
+qufitsx	int,int	int	nothing	nothing	5
+bitsize	int	int	nothing	nothing	5
+ubitsize	int	int	nothing	nothing	5
+qbitsize	int	int	nothing	nothing	never
+qubitsize	int	int	nothing	nothing	never
+min	int,int	int	nothing	nothing	4
+max	int,int	int	nothing	nothing	4
+minmax	int,int	int,int	nothing	nothing	4
+abs	int	int	nothing	nothing	4
+qmin	int,int	int	nothing	nothing	never
+qmax	int,int	int	nothing	nothing	never
+qminmax	int,int	int,int	nothing	nothing	never
+qabs	int	int	nothing	nothing	never
+and	int,int	int	nothing	nothing	4
+or	int,int	int	nothing	nothing	4
+xor	int,int	int	nothing	nothing	4
+not	int	int	nothing	nothing	4
+qand	int,int	int	nothing	nothing	never
+qor	int,int	int	nothing	nothing	never
+qxor	int,int	int	nothing	nothing	never
+qnot	int	int	nothing	nothing	never
+lshift	int	int	nothing	nothing	4
+lshift_var	int,int	int	nothing	nothing	4 5
+rshift	int	int	nothing	nothing	4
+rshift_var	int,int	int	nothing	nothing	5
+rshift_alt	int,int	int	nothing	nothing	5
+pow2	int	int	nothing	nothing	4 5
+qlshift	int	int	nothing	nothing	never
+qlshift_var	int,int	int	nothing	nothing	never
+qrshift	int	int	nothing	nothing	never
+qrshift_var	int,int	int	nothing	nothing	never
+qrshift_alt	int,int	int	nothing	nothing	never
+qpow2	int	int	nothing	nothing	never
+div	int,int	int	nothing	nothing	4
+divr	int,int	int	nothing	nothing	4
+divc	int,int	int	nothing	nothing	4
+mod	int,int	int	nothing	nothing	4
+modr	int,int	int	nothing	nothing	4
+modc	int,int	int	nothing	nothing	4
+divmod	int,int	int,int	nothing	nothing	4
+divmodr	int,int	int,int	nothing	nothing	4
+divmodc	int,int	int,int	nothing	nothing	4
+qdiv	int,int	int	nothing	nothing	never
+qdivr	int,int	int	nothing	nothing	never
+qdivc	int,int	int	nothing	nothing	never
+qmod	int,int	int	nothing	nothing	never
+qmodr	int,int	int	nothing	nothing	never
+qmodc	int,int	int	nothing	nothing	never
+qdivmod	int,int	int,int	nothing	nothing	never
+qdivmodr	int,int	int,int	nothing	nothing	never
+qdivmodc	int,int	int,int	nothing	nothing	never
+adddivmod	int,int,int	int,int	nothing	nothing	4
+adddivmodr	int,int,int	int,int	nothing	nothing	4
+adddivmodc	int,int,int	int,int	nothing	nothing	4
+qadddivmod	int,int,int	int,int	nothing	nothing	never
+qadddivmodr	int,int,int	int,int	nothing	nothing	never
+qadddivmodc	int,int,int	int,int	nothing	nothing	never
+muldiv	int,int,int	int	nothing	nothing	4
+muldivr	int,int,int	int	nothing	nothing	4
+muldivc	int,int,int	int	nothing	nothing	4
+mulmod	int,int,int	int	nothing	nothing	4
+mulmodr	int,int,int	int	nothing	nothing	4
+mulmodc	int,int,int	int	nothing	nothing	4
+muldivmod	int,int,int	int,int	nothing	nothing	4
+muldivmodr	int,int,int	int,int	nothing	nothing	4
+muldivmodc	int,int,int	int,int	nothing	nothing	4
+qmuldiv	int,int,int	int	nothing	nothing	never
+qmuldivr	int,int,int	int	nothing	nothing	never
+qmuldivc	int,int,int	int	nothing	nothing	never
+qmulmod	int,int,int	int	nothing	nothing	never
+qmulmodr	int,int,int	int	nothing	nothing	never
+qmulmodc	int,int,int	int	nothing	nothing	never
+qmuldivmod	int,int,int	int,int	nothing	nothing	never
+qmuldivmodr	int,int,int	int,int	nothing	nothing	never
+qmuldivmodc	int,int,int	int,int	nothing	nothing	never
+muladddivmod	int,int,int,int	int,int	nothing	nothing	4
+muladddivmodr	int,int,int,int	int,int	nothing	nothing	4
+muladddivmodc	int,int,int,int	int,int	nothing	nothing	4
+qmuladddivmod	int,int,int,int	int,int	nothing	nothing	never
+qmuladddivmodr	int,int,int,int	int,int	nothing	nothing	never
+qmuladddivmodc	int,int,int,int	int,int	nothing	nothing	never
+rshiftr	int,int	int	nothing	nothing	5
+rshiftc	int,int	int	nothing	nothing	5
+modpow2	int,int	int	nothing	nothing	5
+modpow2r	int,int	int	nothing	nothing	5
+modpow2c	int,int	int	nothing	nothing	5
+rshiftmod	int,int	int,int	nothing	nothing	5
+rshiftmodr	int,int	int,int	nothing	nothing	5
+rshiftmodc	int,int	int,int	nothing	nothing	5
+qrshiftr	int,int	int	nothing	nothing	never
+qrshiftc	int,int	int	nothing	nothing	never
+qmodpow2	int,int	int	nothing	nothing	never
+qmodpow2r	int,int	int	nothing	nothing	never
+qmodpow2c	int,int	int	nothing	nothing	never
+qrshiftmod	int,int	int,int	nothing	nothing	never
+qrshiftmodr	int,int	int,int	nothing	nothing	never
+qrshiftmodc	int,int	int,int	nothing	nothing	never
+addrshiftmod	int,int,int	int,int	nothing	nothing	4 5
+addrshiftmodr	int,int,int	int,int	nothing	nothing	4 5
+addrshiftmodc	int,int,int	int,int	nothing	nothing	4 5
+qaddrshiftmod	int,int,int	int,int	nothing	nothing	never
+qaddrshiftmodr	int,int,int	int,int	nothing	nothing	never
+qaddrshiftmodc	int,int,int	int,int	nothing	nothing	never
+mulrshift	int,int,int	int	nothing	nothing	4 5
+mulrshiftr	int,int,int	int	nothing	nothing	4 5
+mulrshiftc	int,int,int	int	nothing	nothing	4 5
+mulmodpow2	int,int,int	int	nothing	nothing	5
+mulmodpow2r	int,int,int	int	nothing	nothing	5
+mulmodpow2c	int,int,int	int	nothing	nothing	5
+mulrshiftmod	int,int,int	int,int	nothing	nothing	4 5
+mulrshiftrmod	int,int,int	int,int	nothing	nothing	4 5
+mulrshiftcmod	int,int,int	int,int	nothing	nothing	4 5
+qmulrshift	int,int,int	int	nothing	nothing	never
+qmulrshiftr	int,int,int	int	nothing	nothing	never
+qmulrshiftc	int,int,int	int	nothing	nothing	never
+qmulmodpow2	int,int,int	int	nothing	nothing	never
+qmulmodpow2r	int,int,int	int	nothing	nothing	never
+qmulmodpow2c	int,int,int	int	nothing	nothing	never
+qmulrshiftmod	int,int,int	int,int	nothing	nothing	never
+qmulrshiftrmod	int,int,int	int,int	nothing	nothing	never
+qmulrshiftcmod	int,int,int	int,int	nothing	nothing	never
+muladdrshiftmod	int,int,int,int	int,int	nothing	nothing	4 5
+muladdrshiftrmod	int,int,int,int	int,int	nothing	nothing	4 5
+muladdrshiftcmod	int,int,int,int	int,int	nothing	nothing	4 5
+qmuladdrshiftmod	int,int,int,int	int,int	nothing	nothing	never
+qmuladdrshiftrmod	int,int,int,int	int,int	nothing	nothing	never
+qmuladdrshiftcmod	int,int,int,int	int,int	nothing	nothing	never
+lshiftdiv	int,int,int	int	nothing	nothing	4 5
+lshiftdivr	int,int,int	int	nothing	nothing	4 5
+lshiftdivc	int,int,int	int	nothing	nothing	4 5
+lshiftmod	int,int,int	int	nothing	nothing	4 5
+lshiftmodr	int,int,int	int	nothing	nothing	4 5
+lshiftmodc	int,int,int	int	nothing	nothing	4 5
+lshiftdivmod	int,int,int	int,int	nothing	nothing	4 5
+lshiftdivmodr	int,int,int	int,int	nothing	nothing	4 5
+lshiftdivmodc	int,int,int	int,int	nothing	nothing	4 5
+qlshiftdiv	int,int,int	int	nothing	nothing	never
+qlshiftdivr	int,int,int	int	nothing	nothing	never
+qlshiftdivc	int,int,int	int	nothing	nothing	never
+qlshiftmod	int,int,int	int	nothing	nothing	never
+qlshiftmodr	int,int,int	int	nothing	nothing	never
+qlshiftmodc	int,int,int	int	nothing	nothing	never
+qlshiftdivmod	int,int,int	int,int	nothing	nothing	never
+qlshiftdivmodr	int,int,int	int,int	nothing	nothing	never
+qlshiftdivmodc	int,int,int	int,int	nothing	nothing	never
+lshiftadddivmod	int,int,int,int	int,int	nothing	nothing	4 5
+lshiftadddivmodr	int,int,int,int	int,int	nothing	nothing	4 5
+lshiftadddivmodc	int,int,int,int	int,int	nothing	nothing	4 5
+qlshiftadddivmod	int,int,int,int	int,int	nothing	nothing	never
+qlshiftadddivmodr	int,int,int,int	int,int	nothing	nothing	never
+qlshiftadddivmodc	int,int,int,int	int,int	nothing	nothing	never
+rshift#	int	int	nothing	nothing	4
+rshiftr#	int	int	nothing	nothing	4
+rshiftc#	int	int	nothing	nothing	4
+modpow2#	int	int	nothing	nothing	4
+modpow2r#	int	int	nothing	nothing	4
+modpow2c#	int	int	nothing	nothing	4
+rshift#mod	int	int,int	nothing	nothing	4
+rshiftr#mod	int	int,int	nothing	nothing	4
+rshiftc#mod	int	int,int	nothing	nothing	4
+addrshift#mod	int,int	int,int	nothing	nothing	4
+addrshiftr#mod	int,int	int,int	nothing	nothing	4
+addrshiftc#mod	int,int	int,int	nothing	nothing	4
+mulrshift#	int,int	int	nothing	nothing	4
+mulrshiftr#	int,int	int	nothing	nothing	4
+mulrshiftc#	int,int	int	nothing	nothing	4
+mulmodpow2#	int,int	int	nothing	nothing	4
+mulmodpow2r#	int,int	int	nothing	nothing	4
+mulmodpow2c#	int,int	int	nothing	nothing	4
+mulrshift#mod	int,int	int,int	nothing	nothing	4
+mulrshiftr#mod	int,int	int,int	nothing	nothing	4
+mulrshiftc#mod	int,int	int,int	nothing	nothing	4
+muladdrshift#mod	int,int,int	int,int	nothing	nothing	4
+muladdrshiftr#mod	int,int,int	int,int	nothing	nothing	4
+muladdrshiftc#mod	int,int,int	int,int	nothing	nothing	4
+lshift#div	int,int	int	nothing	nothing	4
+lshift#divr	int,int	int	nothing	nothing	4
+lshift#divc	int,int	int	nothing	nothing	4
+lshift#mod	int,int	int	nothing	nothing	4
+lshift#modr	int,int	int	nothing	nothing	4
+lshift#modc	int,int	int	nothing	nothing	4
+lshift#divmod	int,int	int,int	nothing	nothing	4
+lshift#divmodr	int,int	int,int	nothing	nothing	4
+lshift#divmodc	int,int	int,int	nothing	nothing	4
+lshift#adddivmod	int,int,int	int,int	nothing	nothing	4
+lshift#adddivmodr	int,int,int	int,int	nothing	nothing	4
+lshift#adddivmodc	int,int,int	int,int	nothing	nothing	4
+newc	-	builder	nothing	nothing	never
+endc	builder	cell	nothing	nothing	never
+endxc	builder,int	cell	nothing	nothing	4 8
+sti	int,builder	builder	nothing	nothing	5 8
+stir	builder,int	builder	nothing	nothing	5 8
+sti_alt	int,builder	builder	nothing	nothing	5 8
+stu	int,builder	builder	nothing	nothing	5 8
+stur	builder,int	builder	nothing	nothing	5 8
+stu_alt	int,builder	builder	nothing	nothing	5 8
+stix	int,builder,int	builder	nothing	nothing	5 8
+stixr	builder,int,int	builder	nothing	nothing	5 8
+stux	int,builder,int	builder	nothing	nothing	5 8
+stuxr	builder,int,int	builder	nothing	nothing	5 8
+stile4	int,builder	builder	nothing	nothing	5 8
+stule4	int,builder	builder	nothing	nothing	5 8
+stile8	int,builder	builder	nothing	nothing	5 8
+stule8	int,builder	builder	nothing	nothing	5 8
+stgrams	builder,int	builder	nothing	nothing	5 8
+stvarint16	builder,int	builder	nothing	nothing	5 8
+stvaruint32	builder,int	builder	nothing	nothing	5 8
+stvarint32	builder,int	builder	nothing	nothing	5 8
+stref	cell,builder	builder	nothing	nothing	8
+stref_alt	cell,builder	builder	nothing	nothing	8
+strefr	builder,cell	builder	nothing	nothing	8
+stbref	builder,builder	builder	nothing	nothing	8
+stbrefr	builder,builder	builder	nothing	nothing	8
+endcst	builder,builder	builder	nothing	nothing	8
+strefconst	builder	builder	nothing	nothing	8
+stref2const	builder	builder	nothing	nothing	8
+stslice	slice,builder	builder	nothing	nothing	8
+stslice_alt	slice,builder	builder	nothing	nothing	8
+stslicer	builder,slice	builder	nothing	nothing	8
+stb	builder,builder	builder	nothing	nothing	8
+stbr	builder,builder	builder	nothing	nothing	8
+stsliceconst	builder	builder	nothing	nothing	8
+strefq	cell,builder	cell,builder,int; builder,int	nothing	nothing	never
+strefrq	builder,cell	builder,cell,int; builder,int	nothing	nothing	never
+stbrefq	builder,builder	builder,builder,int; builder,int	nothing	nothing	never
+stbrefrq	builder,builder	builder,builder,int; builder,int	nothing	nothing	never
+stsliceq	slice,builder	slice,builder,int; builder,int	nothing	nothing	never
+stslicerq	builder,slice	builder,slice,int; builder,int	nothing	nothing	never
+stbq	builder,builder	builder,builder,int; builder,int	nothing	nothing	never
+stbrq	builder,builder	builder,builder,int; builder,int	nothing	nothing	never
+ststdaddr	slice,builder	builder	nothing	nothing	8
+stoptstdaddr	slice or null,builder	builder	nothing	nothing	8
+ststdaddrq	slice,builder	slice,builder,int; builder,int	nothing	nothing	never
+stoptstdaddrq	any,builder	any,builder,int; builder,int	nothing	nothing	never
+stzeroes	builder,int	builder	nothing	nothing	5 8
+stones	builder,int	builder	nothing	nothing	5 8
+stsame	builder,int,int	builder	nothing	nothing	5 8
+bbits	builder	int	nothing	nothing	never
+brefs	builder	int	nothing	nothing	never
+bbitrefs	builder	int,int	nothing	nothing	never
+bdepth	builder	int	nothing	nothing	never
+brembits	builder	int	nothing	nothing	never
+bremrefs	builder	int	nothing	nothing	never
+brembitrefs	builder	int,int	nothing	nothing	never
+bchkbits	builder	-	nothing	nothing	8
+bchkbits_var	builder,int	-	nothing	nothing	5 8
+bchkrefs	builder,int	-	nothing	nothing	5 8
+bchkbitrefs	builder,int,int	-	nothing	nothing	5 8
+bchkbitsq	builder	int	nothing	nothing	never
+bchkbitsq_var	builder,int	int	nothing	nothing	5
+bchkrefsq	builder,int	int	nothing	nothing	5
+bchkbitrefsq	builder,int,int	int	nothing	nothing	5
+btos	builder	slice	nothing	nothing	never
+ctos	cell	slice	nothing	nothing	9
+xctos	cell	slice,int	nothing	nothing	never
+xload	cell	cell	nothing	nothing	9
+xloadq	cell	cell,int; int	nothing	nothing	never
+ends	slice	-	nothing	nothing	9
+ldi	slice	int,slice	nothing	nothing	9
+ldi_alt	slice	int,slice	nothing	nothing	9
+pldi	slice	int	nothing	nothing	9
+ldu	slice	int,slice	nothing	nothing	9
+ldu_alt	slice	int,slice	nothing	nothing	9
+pldu	slice	int	nothing	nothing	9
+ldix	slice,int	int,slice	nothing	nothing	5 9
+pldix	slice,int	int	nothing	nothing	5 9
+ldux	slice,int	int,slice	nothing	nothing	5 9
+pldux	slice,int	int	nothing	nothing	5 9
+plduz	slice	slice,int	nothing	nothing	never
+ldiq	slice	int,slice,int; slice,int	nothing	nothing	never
+pldiq	slice	int,int; int	nothing	nothing	never
+lduq	slice	int,slice,int; slice,int	nothing	nothing	never
+plduq	slice	int,int; int	nothing	nothing	never
+ldixq	slice,int	int,slice,int; slice,int	nothing	nothing	5
+pldixq	slice,int	int,int; int	nothing	nothing	5
+lduxq	slice,int	int,slice,int; slice,int	nothing	nothing	5
+plduxq	slice,int	int,int; int	nothing	nothing	5
+ldile4	slice	int,slice	nothing	nothing	9
+pldile4	slice	int	nothing	nothing	9
+ldule4	slice	int,slice	nothing	nothing	9
+pldule4	slice	int	nothing	nothing	9
+ldile8	slice	int,slice	nothing	nothing	9
+pldile8	slice	int	nothing	nothing	9
+ldule8	slice	int,slice	nothing	nothing	9
+pldule8	slice	int	nothing	nothing	9
+ldile4q	slice	int,slice,int; slice,int	nothing	nothing	never
+pldile4q	slice	int,int; int	nothing	nothing	never
+ldule4q	slice	int,slice,int; slice,int	nothing	nothing	never
+pldule4q	slice	int,int; int	nothing	nothing	never
+ldile8q	slice	int,slice,int; slice,int	nothing	nothing	never
+pldile8q	slice	int,int; int	nothing	nothing	never
+ldule8q	slice	int,slice,int; slice,int	nothing	nothing	never
+pldule8q	slice	int,int; int	nothing	nothing	never
+ldgrams	slice	int,slice	nothing	nothing	9
+ldvarint16	slice	int,slice	nothing	nothing	9
+ldvaruint32	slice	int,slice	nothing	nothing	9
+ldvarint32	slice	int,slice	nothing	nothing	9
+ldref	slice	cell,slice	nothing	nothing	9
+ldrefrtos	slice	slice,slice	nothing	nothing	9
+pldrefidx	slice	cell	nothing	nothing	9
+pldrefvar	slice,int	cell	nothing	nothing	5 9
+ldslice	slice	slice,slice	nothing	nothing	9
+ldslice_alt	slice	slice,slice	nothing	nothing	9
+ldslicex	slice,int	slice,slice	nothing	nothing	5 9
+pldslice	slice	slice	nothing	nothing	9
+pldslicex	slice,int	slice	nothing	nothing	5 9
+ldsliceq	slice	slice,slice,int; slice,int	nothing	nothing	never
+ldslicexq	slice,int	slice,slice,int; slice,int	nothing	nothing	5
+pldsliceq	slice	slice,int; int	nothing	nothing	never
+pldslicexq	slice,int	slice,int; int	nothing	nothing	5
+ldmsgaddr	slice	slice,slice	nothing	nothing	9
+ldstdaddr	slice	slice,slice	nothing	nothing	9
+ldoptstdaddr	slice	slice or null,slice	nothing	nothing	9
+ldmsgaddrq	slice	slice,slice,int; slice,int	nothing	nothing	never
+ldstdaddrq	slice	slice,slice,int; slice,int	nothing	nothing	never
+ldoptstdaddrq	slice	slice or null,slice,int; slice,int	nothing	nothing	never
+ldzeroes	slice	int,slice	nothing	nothing	never
+ldones	slice	int,slice	nothing	nothing	never
+ldsame	slice,int	int,slice	nothing	nothing	5
+sdcutfirst	slice,int	slice	nothing	nothing	5 9
+sdskipfirst	slice,int	slice	nothing	nothing	5 9
+sdcutlast	slice,int	slice	nothing	nothing	5 9
+sdskiplast	slice,int	slice	nothing	nothing	5 9
+sdsubstr	slice,int,int	slice	nothing	nothing	5 9
+scutfirst	slice,int,int	slice	nothing	nothing	5 9
+sskipfirst	slice,int,int	slice	nothing	nothing	5 9
+scutlast	slice,int,int	slice	nothing	nothing	5 9
+sskiplast	slice,int,int	slice	nothing	nothing	5 9
+subslice	slice,int,int,int,int	slice	nothing	nothing	5 9
+split	slice,int,int	slice,slice	nothing	nothing	5 9
+splitq	slice,int,int	slice,slice,int; slice,int	nothing	nothing	5
+sdbegins	slice	slice	nothing	nothing	9
+sdbeginsx	slice,slice	slice	nothing	nothing	9
+sdbeginsq	slice	slice,int	nothing	nothing	never
+sdbeginsxq	slice,slice	slice,int	nothing	nothing	never
+schkbits	slice,int	-	nothing	nothing	5 9
+schkrefs	slice,int	-	nothing	nothing	5 9
+schkbitrefs	slice,int,int	-	nothing	nothing	5 9
+schkbitsq	slice,int	int	nothing	nothing	5
+schkrefsq	slice,int	int	nothing	nothing	5
+schkbitrefsq	slice,int,int	int	nothing	nothing	5
+sbits	slice	int	nothing	nothing	never
+srefs	slice	int	nothing	nothing	never
+sbitrefs	slice	int,int	nothing	nothing	never
+sdepth	slice	int	nothing	nothing	never
+sempty	slice	int	nothing	nothing	never
+sdempty	slice	int	nothing	nothing	never
+srempty	slice	int	nothing	nothing	never
+sdfirst	slice	int	nothing	nothing	never
+sdeq	slice,slice	int	nothing	nothing	never
+sdlexcmp	slice,slice	int	nothing	nothing	never
+sdpfx	slice,slice	int	nothing	nothing	never
+sdpfxrev	slice,slice	int	nothing	nothing	never
+sdppfx	slice,slice	int	nothing	nothing	never
+sdppfxrev	slice,slice	int	nothing	nothing	never
+sdsfx	slice,slice	int	nothing	nothing	never
+sdsfxrev	slice,slice	int	nothing	nothing	never
+sdpsfx	slice,slice	int	nothing	nothing	never
+sdpsfxrev	slice,slice	int	nothing	nothing	never
+sdcntlead0	slice	int	nothing	nothing	never
+sdcntlead1	slice	int	nothing	nothing	never
+sdcnttrail0	slice	int	nothing	nothing	never
+sdcnttrail1	slice	int	nothing	nothing	never
+cdepth	cell or null	int	nothing	nothing	never
+cdepthi	cell	int	nothing	nothing	never
+cdepthix	cell,int	int	nothing	nothing	5
+clevel	cell	int	nothing	nothing	never
+clevelmask	cell	int	nothing	nothing	never
+chashi	cell	int	nothing	nothing	never
+chashix	cell,int	int	nothing	nothing	5
+cdatasize	cell or null,int	int,int,int	nothing	nothing	5 8
+sdatasize	slice,int	int,int,int	nothing	nothing	5 8
+cdatasizeq	cell or null,int	int,int,int,int; int	nothing	nothing	5
+sdatasizeq	slice,int	int,int,int,int; int	nothing	nothing	5
+pushref	-	cell	nothing	nothing	never
+pushrefslice	-	slice	nothing	nothing	never
+pushslice	-	slice	nothing	nothing	never
+pushslice_refs	-	slice	nothing	nothing	never
+pushslice_long	-	slice	nothing	nothing	never
+now	-	int	context	nothing	never
+blocklt	-	int	context	nothing	never
+ltime	-	int	context	nothing	never
+prevblocksinfotuple	-	tuple	context	nothing	never
+prevmcblocks	-	tuple	context	nothing	never
+prevkeyblock	-	tuple	context	nothing	never
+prevmcblocks_100	-	tuple	context	nothing	never
+myaddr	-	slice	context	nothing	never
+mycode	-	cell	context	nothing	never
+balance	-	tuple	context	nothing	never
+getextrabalance	int	int	nothing	nothing	5
+storagefees	-	int	context	nothing	never
+duepayment	-	int	context	nothing	never
+getprecompiledgas	-	null	context	nothing	never
+incomingvalue	-	tuple	context	nothing	never
+inmsgparams	-	tuple	context	nothing	never
+inmsg_bounce	-	int	context	nothing	never
+inmsg_bounced	-	int	context	nothing	never
+inmsg_src	-	slice	context	nothing	never
+inmsg_fwdfee	-	int	context	nothing	never
+inmsg_lt	-	int	context	nothing	never
+inmsg_utime	-	int	context	nothing	never
+inmsg_origvalue	-	int	context	nothing	never
+inmsg_value	-	int	context	nothing	never
+inmsg_valueextra	-	null	context	nothing	never
+inmsg_stateinit	-	null	context	nothing	never
+inmsgparam	-	int	context	nothing	never
+configroot	-	cell	context	nothing	never
+configdict	-	cell,int	context	nothing	never
+configparam	int	cell,int; int	context	nothing	never
+configoptparam	int	cell or null	context	nothing	never
+unpackedconfigtuple	-	tuple	context	nothing	never
+globalid	-	int	context	nothing	never
+getgasfee	int,int	int	context	nothing	4 5
+getgasfeesimple	int,int	int	context	nothing	4 5
+getstoragefee	int,int,int,int	int	nothing	nothing	4 5
+getforwardfee	int,int,int	int	context	nothing	4 5
+getforwardfeesimple	int,int,int	int	context	nothing	4 5
+getoriginalfwdfee	int,int	int	nothing	nothing	4 5
+getparam	-	int	context	nothing	never
+getparamlong	-	int or slice	context	nothing	never
+getparamlong2	-	int	context	nothing	never
+randu256	-	int	random	random	never
+rand	int	int	random	random	4
+randseed	-	int	random	nothing	never
+setrand	int	-	nothing	random	4 5
+addrand	int	-	nothing	random	4 5
+accept	-	-	nothing	nothing	never
+setgaslimit	int	-	nothing	nothing	-14 4
+gasconsumed	-	int	gas	nothing	never
+commit	-	-	nothing	nothing	never
+getglob	-	int or null	globals	nothing	never
+getglobvar	int	int or tuple or null	globals,context,random	nothing	5
+setglob	any	-	nothing	globals	never
+setglobvar	any,int	-	nothing	globals	5
+setcp	-	-	nothing	nothing	6
+setcp_short	-	fails	nothing	nothing	6
+setcpx	int	-	nothing	nothing	5 6
+condsel	int,any,any	any	nothing	nothing	never
+condselchk	int,int or cell or slice,int or cell or slice	int or cell or slice or builder or tuple or cont	nothing	nothing	never
+throwif_short	int	-	nothing	nothing	1 2 3 4 8
+throwif	int	-	nothing	nothing	1 2 3 4 8
+throwargif	any,int	-	nothing	nothing	1 2 3 4 8
+throwanyif	int,int	-	nothing	nothing	1 2 3 4 5 8 17 32 255 256 1000 1023
+throwarganyif	any,int,int	-	nothing	nothing	1 2 3 4 5 8 17 32 255 256 1000 1023
+throwifnot_short	int	-	nothing	nothing	1 2 3 4 8
+throwifnot	int	-	nothing	nothing	1 2 3 4 8
+throwargifnot	any,int	-	nothing	nothing	1 2 3 4 8
+throwanyifnot	int,int	-	nothing	nothing	1 2 3 4 5 8 17 32 255 256 1000 1023
+throwarganyifnot	any,int,int	-	nothing	nothing	1 2 3 4 5 8 17 32 255 256 1000 1023
+bless	slice	cont	nothing	nothing	never
+setnumvarargs	cont,int	cont	nothing	nothing	5
+setcontctrx	cell or tuple or cont,cont,int	cont	nothing	nothing	5
+hashcu	cell	int	nothing	nothing	never
+hashsu	slice	int	nothing	nothing	never
+hashbu	builder	int	nothing	nothing	never
+sha256u	slice	int	nothing	nothing	9
+hashext	slice or builder,slice or builder,int	int or tuple	nothing	nothing	5 9
+hashextr	slice or builder,slice or builder,int	int or tuple	nothing	nothing	5 9
+hashexta	builder,slice or builder,slice or builder,int	builder	nothing	nothing	5 8 9
+hashextar	builder,slice or builder,slice or builder,int	builder	nothing	nothing	5 8 9
+chksignu	int,slice,int	int	nothing	nothing	5 9
+chksigns	slice,slice,int	int	nothing	nothing	5 9
+p256_chksignu	int,slice,slice	int	nothing	nothing	5 9
+p256_chksigns	slice,slice,slice	int	nothing	nothing	9
+ecrecover	int,int,int,int	int,int,int,int; int	nothing	nothing	5
+secp256k1_xonly_pubkey_tweak_add	int,int	int,int,int,int; int	nothing	nothing	5
+rist255_fromhash	int,int	int	nothing	nothing	5
+rist255_validate	int	-	nothing	nothing	5
+rist255_add	int,int	int	nothing	nothing	5
+rist255_sub	int,int	int	nothing	nothing	5
+rist255_mul	int,int	int	nothing	nothing	5
+rist255_mulbase	int	int	nothing	nothing	5
+rist255_pushl	-	int	nothing	nothing	never
+rist255_qvalidate	int	int	nothing	nothing	never
+rist255_qadd	int,int	int,int; int	nothing	nothing	never
+rist255_qsub	int,int	int,int; int	nothing	nothing	never
+rist255_qmul	int,int	int,int; int	nothing	nothing	never
+rist255_qmulbase	int	int,int	nothing	nothing	never
+bls_verify	slice,slice,slice	int	nothing	nothing	9
+bls_g1_add	slice,slice	slice	nothing	nothing	9 11
+bls_g1_sub	slice,slice	slice	nothing	nothing	9 11
+bls_g1_neg	slice	slice	nothing	nothing	9 11
+bls_g1_mul	slice,int	slice	nothing	nothing	4 9 11
+bls_g1_zero	-	slice	nothing	nothing	never
+bls_map_to_g1	slice	slice	nothing	nothing	9
+bls_g1_ingroup	slice	int	nothing	nothing	9
+bls_g1_iszero	slice	int	nothing	nothing	9
+bls_g2_add	slice,slice	slice	nothing	nothing	9 11
+bls_g2_sub	slice,slice	slice	nothing	nothing	9 11
+bls_g2_neg	slice	slice	nothing	nothing	9 11
+bls_g2_mul	slice,int	slice	nothing	nothing	4 9 11
+bls_g2_zero	-	slice	nothing	nothing	never
+bls_map_to_g2	slice	slice	nothing	nothing	9
+bls_g2_ingroup	slice	int	nothing	nothing	9
+bls_g2_iszero	slice	int	nothing	nothing	9
+bls_pushr	-	int	nothing	nothing	never
+debugstr	-	-	nothing	nothing	never
+debug	-	-	nothing	nothing	never
+debug_1	-	-	nothing	nothing	never
+debug_2	-	-	nothing	nothing	never
+dictget	slice,cell or null,int	slice,int; int	nothing	nothing	5 9 10
+dictiget	int,cell or null,int	slice,int; int	nothing	nothing	5 9 10
+dictuget	int,cell or null,int	slice,int; int	nothing	nothing	5 9 10
+dictgetref	slice,cell or null,int	cell,int; int	nothing	nothing	5 9 10
+dictigetref	int,cell or null,int	cell,int; int	nothing	nothing	5 9 10
+dictugetref	int,cell or null,int	cell,int; int	nothing	nothing	5 9 10
+dictgetoptref	slice,cell or null,int	null	nothing	nothing	5 9 10
+dictigetoptref	int,cell or null,int	null	nothing	nothing	5 9 10
+dictugetoptref	int,cell or null,int	null	nothing	nothing	5 9 10
+dictset	slice,slice,cell or null,int	cell	nothing	nothing	5 8 9 10
+dictiset	slice,int,cell or null,int	cell	nothing	nothing	5 8 9 10
+dictuset	slice,int,cell or null,int	cell	nothing	nothing	5 8 9 10
+dictsetref	cell,slice,cell or null,int	cell	nothing	nothing	5 9 10
+dictisetref	cell,int,cell or null,int	cell	nothing	nothing	5 8 9 10
+dictusetref	cell,int,cell or null,int	cell	nothing	nothing	5 8 9 10
+dictsetb	builder,slice,cell or null,int	cell	nothing	nothing	5 8 9 10
+dictisetb	builder,int,cell or null,int	cell	nothing	nothing	5 8 9 10
+dictusetb	builder,int,cell or null,int	cell	nothing	nothing	5 8 9 10
+dictsetget	slice,slice,cell or null,int	cell,slice,int; cell,int	nothing	nothing	5 8 9 10
+dictisetget	slice,int,cell or null,int	cell,slice,int; cell,int	nothing	nothing	5 8 9 10
+dictusetget	slice,int,cell or null,int	cell,slice,int; cell,int	nothing	nothing	5 8 9 10
+dictsetgetref	cell,slice,cell or null,int	cell,cell,int; cell,int	nothing	nothing	5 9 10
+dictisetgetref	cell,int,cell or null,int	cell,cell,int; cell,int	nothing	nothing	5 8 9 10
+dictusetgetref	cell,int,cell or null,int	cell,cell,int; cell,int	nothing	nothing	5 8 9 10
+dictsetgetb	builder,slice,cell or null,int	cell,slice,int; cell,int	nothing	nothing	5 8 9 10
+dictisetgetb	builder,int,cell or null,int	cell,slice,int; cell,int	nothing	nothing	5 8 9 10
+dictusetgetb	builder,int,cell or null,int	cell,slice,int; cell,int	nothing	nothing	5 8 9 10
+dictsetgetoptref	cell or null,slice,cell or null,int	cell or null,null	nothing	nothing	5 9 10
+dictisetgetoptref	cell or null,int,cell or null,int	cell or null,null	nothing	nothing	5 8 9 10
+dictusetgetoptref	cell or null,int,cell or null,int	cell or null,null	nothing	nothing	5 8 9 10
+dictadd	slice,slice,cell or null,int	cell,int	nothing	nothing	5 8 9 10
+dictiadd	slice,int,cell or null,int	cell,int	nothing	nothing	5 8 9 10
+dictuadd	slice,int,cell or null,int	cell,int	nothing	nothing	5 8 9 10
+dictaddref	cell,slice,cell or null,int	cell,int	nothing	nothing	5 9 10
+dictiaddref	cell,int,cell or null,int	cell,int	nothing	nothing	5 8 9 10
+dictuaddref	cell,int,cell or null,int	cell,int	nothing	nothing	5 8 9 10
+dictaddb	builder,slice,cell or null,int	cell,int	nothing	nothing	5 8 9 10
+dictiaddb	builder,int,cell or null,int	cell,int	nothing	nothing	5 8 9 10
+dictuaddb	builder,int,cell or null,int	cell,int	nothing	nothing	5 8 9 10
+dictaddget	slice,slice,cell or null,int	cell,slice,int; cell,int	nothing	nothing	5 8 9 10
+dictiaddget	slice,int,cell or null,int	cell,slice,int; cell,int	nothing	nothing	5 8 9 10
+dictuaddget	slice,int,cell or null,int	cell,slice,int; cell,int	nothing	nothing	5 8 9 10
+dictaddgetref	cell,slice,cell or null,int	cell,cell,int; cell,int	nothing	nothing	5 9 10
+dictiaddgetref	cell,int,cell or null,int	cell,cell,int; cell,int	nothing	nothing	5 8 9 10
+dictuaddgetref	cell,int,cell or null,int	cell,cell,int; cell,int	nothing	nothing	5 8 9 10
+dictaddgetb	builder,slice,cell or null,int	cell,slice,int; cell,int	nothing	nothing	5 8 9 10
+dictiaddgetb	builder,int,cell or null,int	cell,slice,int; cell,int	nothing	nothing	5 8 9 10
+dictuaddgetb	builder,int,cell or null,int	cell,slice,int; cell,int	nothing	nothing	5 8 9 10
+dictreplace	slice,slice,cell or null,int	cell or null,int	nothing	nothing	5 9 10
+dictireplace	slice,int,cell or null,int	cell or null,int	nothing	nothing	5 9 10
+dictureplace	slice,int,cell or null,int	cell or null,int	nothing	nothing	5 9 10
+dictreplaceref	cell,slice,cell or null,int	cell or null,int	nothing	nothing	5 9 10
+dictireplaceref	cell,int,cell or null,int	cell or null,int	nothing	nothing	5 9 10
+dictureplaceref	cell,int,cell or null,int	cell or null,int	nothing	nothing	5 9 10
+dictreplaceb	builder,slice,cell or null,int	cell or null,int	nothing	nothing	5 8 9 10
+dictireplaceb	builder,int,cell or null,int	cell or null,int	nothing	nothing	5 8 9 10
+dictureplaceb	builder,int,cell or null,int	cell or null,int	nothing	nothing	5 9 10
+dictreplaceget	slice,slice,cell or null,int	cell,slice,int; cell or null,int	nothing	nothing	5 9 10
+dictireplaceget	slice,int,cell or null,int	cell,slice,int; cell or null,int	nothing	nothing	5 9 10
+dictureplaceget	slice,int,cell or null,int	cell,slice,int; cell or null,int	nothing	nothing	5 9 10
+dictreplacegetref	cell,slice,cell or null,int	cell,cell,int; cell or null,int	nothing	nothing	5 9 10
+dictireplacegetref	cell,int,cell or null,int	cell,cell,int; cell or null,int	nothing	nothing	5 9 10
+dictureplacegetref	cell,int,cell or null,int	cell,cell,int; cell or null,int	nothing	nothing	5 9 10
+dictreplacegetb	builder,slice,cell or null,int	cell,slice,int; cell or null,int	nothing	nothing	5 8 9 10
+dictireplacegetb	builder,int,cell or null,int	cell,slice,int; cell or null,int	nothing	nothing	5 8 9 10
+dictureplacegetb	builder,int,cell or null,int	cell,slice,int; cell or null,int	nothing	nothing	5 8 9 10
+dictdel	slice,cell or null,int	cell or null,int	nothing	nothing	5 9 10
+dictidel	int,cell or null,int	cell or null,int	nothing	nothing	5 9 10
+dictudel	int,cell or null,int	cell or null,int	nothing	nothing	5 9 10
+dictdelget	slice,cell or null,int	cell or null,slice,int; cell or null,int	nothing	nothing	5 9 10
+dictidelget	int,cell or null,int	cell or null,slice,int; cell or null,int	nothing	nothing	5 9 10
+dictudelget	int,cell or null,int	cell or null,slice,int; cell or null,int	nothing	nothing	5 9 10
+dictdelgetref	slice,cell or null,int	cell,cell,int; cell or null,int	nothing	nothing	5 9 10
+dictidelgetref	int,cell or null,int	cell,cell,int; cell or null,int	nothing	nothing	5 9 10
+dictudelgetref	int,cell or null,int	cell,cell,int; cell or null,int	nothing	nothing	5 9 10
+dictmin	cell or null,int	slice,slice,int; int	nothing	nothing	5 9 10
+dictimin	cell or null,int	slice,int,int; int	nothing	nothing	5 9 10
+dictumin	cell or null,int	slice,int,int; int	nothing	nothing	5 9 10
+dictminref	cell or null,int	cell,slice,int; int	nothing	nothing	5 9 10
+dictiminref	cell or null,int	cell,int,int; int	nothing	nothing	5 9 10
+dictuminref	cell or null,int	cell,int,int; int	nothing	nothing	5 9 10
+dictmax	cell or null,int	slice,slice,int; int	nothing	nothing	5 9 10
+dictimax	cell or null,int	slice,int,int; int	nothing	nothing	5 9 10
+dictumax	cell or null,int	slice,int,int; int	nothing	nothing	5 9 10
+dictmaxref	cell or null,int	cell,slice,int; int	nothing	nothing	5 9 10
+dictimaxref	cell or null,int	cell,int,int; int	nothing	nothing	5 9 10
+dictumaxref	cell or null,int	cell,int,int; int	nothing	nothing	5 9 10
+dictremmin	cell or null,int	cell or null,slice,slice,int; null,int	nothing	nothing	5 9 10
+dictiremmin	cell or null,int	cell or null,slice,int,int; null,int	nothing	nothing	5 9 10
+dicturemmin	cell or null,int	cell or null,slice,int,int; null,int	nothing	nothing	5 9 10
+dictremminref	cell or null,int	cell,cell,slice,int; null,int	nothing	nothing	5 9 10
+dictiremminref	cell or null,int	cell,cell,int,int; null,int	nothing	nothing	5 9 10
+dicturemminref	cell or null,int	cell,cell,int,int; null,int	nothing	nothing	5 9 10
+dictremmax	cell or null,int	cell or null,slice,slice,int; null,int	nothing	nothing	5 9 10
+dictiremmax	cell or null,int	cell or null,slice,int,int; null,int	nothing	nothing	5 9 10
+dicturemmax	cell or null,int	cell or null,slice,int,int; null,int	nothing	nothing	5 9 10
+dictremmaxref	cell or null,int	cell,cell,slice,int; null,int	nothing	nothing	5 9 10
+dictiremmaxref	cell or null,int	cell,cell,int,int; null,int	nothing	nothing	5 9 10
+dicturemmaxref	cell or null,int	cell,cell,int,int; null,int	nothing	nothing	5 9 10
+dictgetnext	slice,cell or null,int	slice,slice,int; int	nothing	nothing	5 9 10
+dictigetnext	int,cell or null,int	slice,int,int; int	nothing	nothing	5 9 10
+dictugetnext	int,cell or null,int	slice,int,int; int	nothing	nothing	5 9 10
+dictgetnexteq	slice,cell or null,int	slice,slice,int; int	nothing	nothing	5 9 10
+dictigetnexteq	int,cell or null,int	slice,int,int; int	nothing	nothing	5 9 10
+dictugetnexteq	int,cell or null,int	slice,int,int; int	nothing	nothing	5 9 10
+dictgetprev	slice,cell or null,int	slice,slice,int; int	nothing	nothing	5 9 10
+dictigetprev	int,cell or null,int	slice,int,int; int	nothing	nothing	5 9 10
+dictugetprev	int,cell or null,int	slice,int,int; int	nothing	nothing	5 9 10
+dictgetpreveq	slice,cell or null,int	slice,slice,int; int	nothing	nothing	5 9 10
+dictigetpreveq	int,cell or null,int	slice,int,int; int	nothing	nothing	5 9 10
+dictugetpreveq	int,cell or null,int	slice,int,int; int	nothing	nothing	5 9 10
+subdictget	slice,int,cell or null,int	cell or null	nothing	nothing	5 9 10
+subdictiget	int,int,cell or null,int	cell or null	nothing	nothing	5 9 10
+subdictuget	int,int,cell or null,int	cell or null	nothing	nothing	5 9 10
+subdictrpget	slice,int,cell or null,int	cell or null	nothing	nothing	5 9 10
+subdictirpget	int,int,cell or null,int	cell or null	nothing	nothing	5 9 10
+subdicturpget	int,int,cell or null,int	cell or null	nothing	nothing	5 9 10
+stdict	cell or null,builder	builder	nothing	nothing	8
+lddict	slice	cell or null,slice	nothing	nothing	9
+plddict	slice	cell or null	nothing	nothing	9
+lddictq	slice	cell or null,slice,int; slice,int	nothing	nothing	never
+plddictq	slice	cell or null,int; int	nothing	nothing	never
+lddicts	slice	slice,slice	nothing	nothing	9
+plddicts	slice	slice	nothing	nothing	9
+skipdict	slice	slice	nothing	nothing	9
+pfxdictset	slice,slice,cell or null,int	cell or null,int	nothing	nothing	5 8 9 10
+pfxdictadd	slice,slice,cell or null,int	cell or null,int	nothing	nothing	5 8 9 10
+pfxdictreplace	slice,slice,cell or null,int	cell or null,int	nothing	nothing	5 9 10
+pfxdictdel	slice,cell or null,int	cell or null,int	nothing	nothing	5 9 10
+pfxdictget	slice,cell,int	slice,slice,slice	nothing	nothing	5 9 10
+pfxdictgetq	slice,cell or null,int	slice,slice,slice,int; slice,int	nothing	nothing	5 9 10
+sendrawmsg	cell,int	-	nothing	actions	5
+sendmsg	cell,int	int	context	actions	5 9 11
+rawreserve	int,int	-	nothing	actions	5 8
+rawreservex	int,cell or null,int	-	nothing	actions	5 8
+setcode	cell	-	nothing	actions	never
+setlibcode	cell,int	-	nothing	actions	5
+changelib	int,int	-	nothing	actions	5
+parsemsgaddr	slice	tuple	nothing	nothing	9
+parsemsgaddrq	slice	tuple,int; int	nothing	nothing	never
+rewritestdaddr	slice	int,int	nothing	nothing	9
+rewritestdaddrq	slice	int,int,int; int	nothing	nothing	never
+rewritevaraddr	slice	int,slice	nothing	nothing	9
+rewritevaraddrq	slice	int,slice,int; int	nothing	nothing	never
+tuple	any,any	tuple	nothing	nothing	never
+tuplevar	any,any,int	tuple	nothing	nothing	2 5
+untuple	tuple	int or null,int or null	nothing	nothing	never
+unpackfirst	tuple	int or tuple or null,int or tuple or null	nothing	nothing	never
+index	tuple	int or tuple or null	nothing	nothing	5
+indexvar	tuple,int	int or tuple or null	nothing	nothing	5
+indexq	tuple or null	int or tuple or null	nothing	nothing	never
+indexvarq	tuple or null,int	int or tuple or null	nothing	nothing	5
+index2	tuple	int or tuple	nothing	nothing	5
+index3	tuple	int	nothing	nothing	5
+last	tuple	int or tuple or null	nothing	nothing	never
+setindex	tuple,any	tuple	nothing	nothing	5
+setindexvar	tuple,any,int	tuple	nothing	nothing	5
+setindexq	tuple or null,any	tuple or null	nothing	nothing	never
+setindexvarq	tuple or null,any,int	tuple or null	nothing	nothing	5
+tpush	tuple,any	tuple	nothing	nothing	never
+tpop	tuple	tuple,int or tuple or null	nothing	nothing	never
+tlen	tuple	int	nothing	nothing	never
+qtlen	any	int	nothing	nothing	never
+istuple	any	int	nothing	nothing	never
+isnull	any	int	nothing	nothing	never
+pushnull	-	null	nothing	nothing	never

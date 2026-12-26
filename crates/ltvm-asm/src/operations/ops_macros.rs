@@ -21,6 +21,11 @@
 //! is more than taking and giving names what it does:
 //! `does go(When::Always, Way::Return)`.
 //!
+//! Then it is told what the instruction works with besides the stack, if there is
+//! such a thing: `touches CONTEXT => NOTHING` reads the context and writes
+//! nothing. If it never fails with values of the right kinds, that is told too:
+//! `is never_failing`. More of it is in [`Touch`](crate::Touch).
+//!
 //! If not every version of the machine knows it, the first one that does
 //! stands at the end: `since 4`.
 
@@ -57,6 +62,8 @@ macro_rules! ops {
             $(, ($($take:expr),*) -> ($($give:expr),*) $(or ($($no:expr),*))?)?
             $(, [$($step:expr),*])?
             $(, does $effect:expr)?
+            $(, touches $reads:expr => $writes:expr)?
+            $(, is $mark:ident)?
             $(, since $version:literal)?;
     )*) => {
         $(
@@ -68,7 +75,9 @@ macro_rules! ops {
                 &[$($layout),*],
                 effect!($(($($take),*) ($($give),*) $(($($no),*))?)? $([$($step),*])? $(does $effect)?),
                 $crate::op::Version(0 $(+ $version)?),
-            );
+            )
+            $(.touching($reads, $writes))?
+            $(.$mark())?;
         )*
 
         pub(super) const OPS: &[$crate::op::Op] = &[$($constant),*];

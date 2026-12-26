@@ -17,6 +17,7 @@ mod operand;
 mod operations;
 mod origin;
 mod shuffle;
+mod touch;
 mod value;
 
 pub use assemble::assemble;
@@ -37,4 +38,5 @@ pub use operations::{
 };
 pub use origin::{Origin, Origins};
 pub use shuffle::{reach, shuffle};
+pub use touch::{Parts, Touch};
 pub use value::Type;

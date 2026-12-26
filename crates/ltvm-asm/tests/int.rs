@@ -84,3 +84,23 @@ fn a_number_that_loses_its_top_is_our_own_mistake() {
 fn a_piece_longer_than_stated_is_our_own_mistake() {
     assert_eq!(Int::from(0).append(0b100, 2), Int::from(0));
 }
+
+#[test]
+fn numbers_stand_in_their_order() {
+    let long = power_of_two(200);
+    let below_all = Int::from(-1).append(0, 60).append(0, 60);
+    let sorted = [
+        below_all,
+        Int::from(i64::MIN),
+        Int::from(-2),
+        Int::from(-1),
+        Int::from(0),
+        Int::from(1),
+        Int::from(i64::MAX),
+        power_of_two(63),
+        long,
+        long.append(1, 1),
+    ];
+    assert!(sorted.is_sorted());
+    assert!(sorted.iter().rev().is_sorted_by(|one, other| one > other));
+}

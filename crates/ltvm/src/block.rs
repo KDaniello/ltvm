@@ -282,6 +282,23 @@ impl Exit {
         }
     }
 
+    /// What the function gives back to its caller here.
+    pub(crate) fn returned(&self) -> Option<&[Value]> {
+        match self {
+            Self::Return(values) | Self::ReturnOnly(values) => Some(values),
+            Self::ReturnAlt(_)
+            | Self::Throw { .. }
+            | Self::Unreachable
+            | Self::Jump(_)
+            | Self::Branch { .. }
+            | Self::Repeat { .. }
+            | Self::Either { .. }
+            | Self::Method { .. }
+            | Self::Run { .. }
+            | Self::Unknown { .. } => None,
+        }
+    }
+
     /// The same values in the same order, to be changed.
     pub fn reads_mut(&mut self) -> Vec<&mut Value> {
         match self {

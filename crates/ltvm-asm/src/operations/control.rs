@@ -357,7 +357,7 @@ ops! {
     TRYARGS = 0xF3, 8, "tryargs", [number(4), number(4)];
 
     /// Makes code out of a slice.
-    BLESS = 0xED1E, 16, "bless", [], (SLICE) -> (CONT);
+    BLESS = 0xED1E, 16, "bless", [], (SLICE) -> (CONT), is never_failing;
     /// The same, and puts so many values from under the slice into it. How many
     /// more it will take when it runs comes second, `-1` for all.
     BLESSARGS = 0xEE, 8, "blessargs", [number(4), number(4).least(-1)];

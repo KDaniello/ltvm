@@ -115,21 +115,6 @@ const FROM_CONTEXT: [Op; 29] = [
 ];
 
 /// They fail if the number on top is not zero, or if it is.
-const FAILS_IF: [Op; 5] = [
-    control::THROWIF_SHORT,
-    control::THROWIF,
-    control::THROWARGIF,
-    control::THROWANYIF,
-    control::THROWARGANYIF,
-];
-const FAILS_IF_NOT: [Op; 5] = [
-    control::THROWIFNOT_SHORT,
-    control::THROWIFNOT,
-    control::THROWARGIFNOT,
-    control::THROWANYIFNOT,
-    control::THROWARGANYIFNOT,
-];
-
 /// The type of every value of a module.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Types {
@@ -343,7 +328,7 @@ impl<'a> Search<'a> {
     fn new(draft: &'a Draft, orders: &'a [Vec<BlockId>]) -> Self {
         let mut callers: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
         for (id, function) in functions(draft) {
-            for called in insts(function).filter_map(called_by) {
+            for called in insts(function).filter_map(Inst::called) {
                 callers.entry(called).or_default().insert(id);
             }
         }
@@ -499,7 +484,7 @@ impl<'a> Search<'a> {
             .last()
             .and_then(|top| walk.numbers.get(top))
             .copied();
-        if !self.fit(id, &inst.args, &wants_of(inst)) || is_failure(inst.op, top) {
+        if !self.fit(id, &inst.args, &wants_of(inst)) || is_failure(inst, top) {
             return After::Nothing;
         }
         if let ([result], Some(number)) = (inst.results.as_slice(), inst.pushed_number()) {
@@ -519,7 +504,7 @@ impl<'a> Search<'a> {
 
     /// Runs the functions that the instruction names, now or at any time later.
     fn run_code(&mut self, walk: &Walk, inst: &Inst) {
-        if let Some(called) = called_by(inst) {
+        if let Some(called) = inst.called() {
             let shapes = self.shapes(walk.id, &inst.args);
             self.give(called, &shapes, walk.written);
             return;
@@ -535,7 +520,7 @@ impl<'a> Search<'a> {
     fn write(&mut self, walk: &mut Walk, inst: &Inst) {
         let id = walk.id;
         let is_tuple = register_type(inst) == Type::TUPLE;
-        if let Some(called) = called_by(inst) {
+        if let Some(called) = inst.called() {
             let returns = self
                 .facts
                 .get(called.0)
@@ -569,7 +554,7 @@ impl<'a> Search<'a> {
         {
             return Some(vec![Shape::new(Type::ANY); results]);
         }
-        if let Some(called) = called_by(inst) {
+        if let Some(called) = inst.called() {
             let returns = self.facts.get(called.0)?.returns.as_ref()?;
             return Some(returns.values.clone());
         }
@@ -823,32 +808,17 @@ fn comes_from(function: &Function, value: Value) -> Option<Vec<Value>> {
 
 /// Whether the instruction looks only at a number, and that number makes it
 /// fail.
-fn is_failure(op: Op, top: Option<i64>) -> bool {
-    top.is_some_and(|top| {
-        FAILS_IF.contains(&op) && top != 0 || FAILS_IF_NOT.contains(&op) && top == 0
-    })
-}
-
-fn called_by(inst: &Inst) -> Option<FunctionId> {
-    match (inst.op.effect(), inst.immediates.as_slice()) {
-        (Effect::Control(Control::CallMethod), [Immediate::Function(id)]) => Some(*id),
-        (_, _) => None,
-    }
+fn is_failure(inst: &Inst, top: Option<i64>) -> bool {
+    let throws_if = inst.throws_if().zip(top);
+    throws_if.is_some_and(|(throws_if, top)| throws_if == (top != 0))
 }
 
 fn read_global(inst: &Inst) -> Option<i64> {
-    global_of(inst, context::GETGLOB)
+    inst.number_of(context::GETGLOB)
 }
 
 fn written_global(inst: &Inst) -> Option<i64> {
-    global_of(inst, context::SETGLOB)
-}
-
-fn global_of(inst: &Inst, op: Op) -> Option<i64> {
-    match inst.immediates.as_slice() {
-        [Immediate::Number(index)] if inst.op == op => index.to_i64(),
-        _ => None,
-    }
+    inst.number_of(context::SETGLOB)
 }
 
 /// What the register holds that the instruction names. The machine lets nothing

@@ -10,7 +10,7 @@ use alloc::{vec, vec::Vec};
 use ltvm_cell::{Bits, Kind};
 
 /// What a slice holds.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Data {
     pub bits: Bits,
     pub refs: Vec<CellId>,

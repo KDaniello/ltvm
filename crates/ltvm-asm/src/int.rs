@@ -19,7 +19,7 @@ use alloc::{
     string::{String, ToString},
     vec::Vec,
 };
-use core::fmt;
+use core::{cmp::Ordering, fmt};
 
 /// Four hold 256 bits, one less than the machine needs.
 const WORDS: usize = 5;
@@ -114,6 +114,24 @@ impl From<i64> for Int {
         let [lowest, ..] = &mut words;
         *lowest = number.cast_unsigned();
         Self { words }
+    }
+}
+
+/// As numbers, not as words.
+impl Ord for Int {
+    fn cmp(&self, other: &Self) -> Ordering {
+        let key = |number: &Self| {
+            let [low @ .., top] = number.words;
+            let [first, second, third, fourth] = low;
+            (top.cast_signed(), [fourth, third, second, first])
+        };
+        key(self).cmp(&key(other))
+    }
+}
+
+impl PartialOrd for Int {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
     }
 }
 

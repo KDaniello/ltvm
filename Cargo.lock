@@ -32,14 +32,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ltvm-jit"
-version = "0.0.0"
-
-[[package]]
-name = "ltvm-judge"
-version = "0.0.0"
-
-[[package]]
 name = "ltvm-lift"
 version = "0.0.0"
 dependencies = [
@@ -50,14 +42,6 @@ dependencies = [
 
 [[package]]
 name = "ltvm-opt"
-version = "0.0.0"
-
-[[package]]
-name = "ltvm-sim"
-version = "0.0.0"
-
-[[package]]
-name = "ltvm-view"
 version = "0.0.0"
 
 [[package]]

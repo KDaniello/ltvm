@@ -1,4 +1,4 @@
-//! Which crate may use which, and which crates live without `std`.
+//! Which crate may use which. All of them live without `std` and foreign code.
 
 use std::{
     fs,
@@ -10,77 +10,33 @@ use crate::{Result, command};
 const CRATES: &[Crate] = &[
     Crate {
         name: "ltvm-cell",
-        ring: Ring::Core,
         uses: &[],
     },
     Crate {
         name: "ltvm-asm",
-        ring: Ring::Core,
         uses: &["ltvm-cell"],
     },
     Crate {
         name: "ltvm",
-        ring: Ring::Core,
         uses: &["ltvm-cell", "ltvm-asm"],
     },
     Crate {
         name: "ltvm-lift",
-        ring: Ring::Core,
         uses: &["ltvm", "ltvm-cell", "ltvm-asm"],
     },
     Crate {
         name: "ltvm-emit",
-        ring: Ring::Core,
         uses: &["ltvm", "ltvm-cell", "ltvm-asm"],
     },
     Crate {
-        name: "ltvm-view",
-        ring: Ring::Program,
-        uses: &["ltvm", "ltvm-asm"],
-    },
-    Crate {
         name: "ltvm-opt",
-        ring: Ring::Program,
-        uses: &["ltvm", "ltvm-asm"],
-    },
-    Crate {
-        name: "ltvm-judge",
-        ring: Ring::Outside,
-        uses: &["ltvm-cell"],
-    },
-    Crate {
-        name: "ltvm-sim",
-        ring: Ring::Outside,
-        uses: &["ltvm", "ltvm-cell"],
-    },
-    Crate {
-        name: "ltvm-jit",
-        ring: Ring::Outside,
         uses: &["ltvm", "ltvm-asm"],
     },
 ];
 
 struct Crate {
     name: &'static str,
-    ring: Ring,
     uses: &'static [&'static str],
-}
-
-#[derive(Clone, Copy)]
-enum Ring {
-    Core,
-    Program,
-    Outside,
-}
-
-impl Ring {
-    /// Builds from `core` and `alloc` alone: no `std` and no foreign crate.
-    fn is_closed(self) -> bool {
-        match self {
-            Self::Core | Self::Program => true,
-            Self::Outside => false,
-        }
-    }
 }
 
 pub(crate) fn check(root: &Path) -> Result {
@@ -95,9 +51,7 @@ pub(crate) fn check(root: &Path) -> Result {
                 problems.push(format!("{name} -> {dependency}: {reason}"));
             }
         }
-        if row.ring.is_closed() {
-            problems.extend(std_leaks(&root.join("crates").join(&name).join("src"))?);
-        }
+        problems.extend(std_leaks(&root.join("crates").join(&name).join("src"))?);
     }
     if problems.is_empty() {
         Ok(())
@@ -151,9 +105,7 @@ fn violation(row: &Crate, dependency: &str) -> Option<&'static str> {
     if find_row(dependency).is_some() {
         (!row.uses.contains(&dependency)).then_some("the table has no such edge")
     } else {
-        row.ring
-            .is_closed()
-            .then_some("foreign code is allowed only outside")
+        Some("foreign code is not allowed")
     }
 }
 
@@ -209,23 +161,14 @@ mod tests {
         assert!(reason("ltvm-asm", "ltvm-cell").is_none());
         assert!(reason("ltvm-cell", "ltvm-asm").is_some());
         assert!(reason("ltvm-asm", "ltvm").is_some());
-        assert!(reason("ltvm-view", "ltvm").is_none());
-        assert!(reason("ltvm-view", "ltvm-lift").is_some());
-        assert!(reason("ltvm-view", "ltvm-opt").is_some());
-        assert!(reason("ltvm", "ltvm-view").is_some());
+        assert!(reason("ltvm-opt", "ltvm").is_none());
+        assert!(reason("ltvm-opt", "ltvm-lift").is_some());
+        assert!(reason("ltvm", "ltvm-opt").is_some());
     }
 
     #[test]
-    fn foreign_code_stays_outside() {
-        assert!(reason("ltvm-jit", "cranelift-jit").is_none());
-        assert!(reason("ltvm-judge", "tycho-vm").is_none());
+    fn foreign_code_is_refused() {
         assert!(reason("ltvm-cell", "sha2").is_some());
         assert!(reason("ltvm-opt", "serde").is_some());
-    }
-
-    #[test]
-    fn the_judge_does_not_know_the_ir() {
-        assert!(reason("ltvm-judge", "ltvm-cell").is_none());
-        assert!(reason("ltvm-judge", "ltvm").is_some());
     }
 }

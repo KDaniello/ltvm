@@ -14,9 +14,8 @@
 
 use alloc::{collections::BTreeMap, vec::Vec};
 
+use ltvm::Below;
 use ltvm_asm::BodyId;
-
-use crate::draft::Below;
 
 /// The numbers of the registers with code.
 pub(crate) const C0: usize = 0;

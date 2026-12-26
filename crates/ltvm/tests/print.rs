@@ -1,6 +1,6 @@
 use ltvm::{
-    Bits, Block, BlockId, Cell, CellId, Coverage, Data, ErrorCode, Exit, ExitCode, Function,
-    FunctionId, Immediate, Inst, Kind, MethodId, Module, Reason, Register, Target, Value, print,
+    Bits, Block, BlockId, Cell, CellId, Coverage, Data, Draft, ErrorCode, Exit, ExitCode, Function,
+    FunctionId, Immediate, Inst, Kind, MethodId, Reason, Register, Target, Value, print,
 };
 use ltvm_asm::{arithmetic, control};
 
@@ -46,8 +46,8 @@ fn unknown(reason: Reason, values: Vec<Value>) -> Block {
     ending(Exit::Unknown { reason, values })
 }
 
-fn module(method: Option<MethodId>, blocks: Vec<Block>) -> Module {
-    Module {
+fn module(method: Option<MethodId>, blocks: Vec<Block>) -> Draft {
+    Draft {
         functions: vec![Function { method, blocks }],
         cells: vec![],
         coverage: Coverage::Full,
@@ -124,7 +124,7 @@ fn f1 = method 65543 {
 
 #[test]
 fn an_empty_module_is_an_empty_text() {
-    let mut module = Module {
+    let mut module = Draft {
         functions: vec![],
         cells: vec![],
         coverage: Coverage::Full,

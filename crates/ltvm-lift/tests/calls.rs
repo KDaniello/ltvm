@@ -3,12 +3,12 @@
 //! Each contract is a whole bag of cells, made by the TON assembler. The code
 //! of its methods, from number 0 on, stands above it.
 
-use ltvm::{Coverage, Module, print};
+use ltvm::{Coverage, Draft, print};
 use ltvm_asm::disassemble;
 use ltvm_cell::read;
 use ltvm_lift::lift;
 
-fn module(hex: &str) -> Module {
+fn module(hex: &str) -> Draft {
     let bytes: Vec<u8> = (0..hex.len())
         .step_by(2)
         .map(|at| {

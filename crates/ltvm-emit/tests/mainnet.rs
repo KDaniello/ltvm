@@ -94,7 +94,9 @@ fn commands_of_a_contract_are_put_into_the_same_cells() {
 #[test]
 fn a_contract_comes_back_from_the_ir_as_the_table_tells() {
     for_each(|Contract { name, is_rebuilt }| {
-        let module = lift(&disassemble(tree(name)));
+        let draft = lift(&disassemble(tree(name)));
+        let module = draft.verify();
+        let module = module.unwrap_or_else(|rejected| panic!("{name}: {rejected}"));
         match emit(&module) {
             Ok(code) => {
                 assert!(is_rebuilt, "{name} is rebuilt now: tell so in the table");

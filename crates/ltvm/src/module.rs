@@ -1,7 +1,7 @@
 //! One contract, taken apart into functions.
 //!
 //! A contract in the network is a tree of cells. Its code usually opens with
-//! a method table that maps a number to a function. [`Module`] keeps that
+//! a method table that maps a number to a function. A [`Draft`] keeps that
 //! split: a list of functions, each with its blocks and, if the table
 //! lists it, its number.
 //!
@@ -10,17 +10,30 @@
 //! block ends with [`Exit::Unknown`]: everything before that point stays,
 //! and so do the other functions.
 //!
+//! # Drafts and modules
+//!
+//! Anyone can build a [`Draft`] and change it: whoever lifts a contract, a
+//! language, a pass that makes the code better. So it can hold nonsense, such as
+//! a jump to a block that is not there. [`Draft::verify`] looks for that, and
+//! only it makes a [`Module`]. What takes a module need not look again:
+//!
+//! ```text
+//! lift ─> Draft ─ verify ─> Module ─> emit
+//!           ^                 │
+//!           └── into_draft ───┘      to change it
+//! ```
+//!
 //! [`Exit::Unknown`]: crate::Exit::Unknown
 
 use alloc::vec::Vec;
 
 use ltvm_asm::MethodId;
 
-use crate::{block::Block, data::Cell};
+use crate::{block::Block, data::Cell, fault::Rejected, verify::find_faults};
 
-/// A whole contract: every function found in its code.
+/// A whole contract that nobody has checked: every function found in its code.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Module {
+pub struct Draft {
     /// The first one is the entry: every run of the contract starts there.
     pub functions: Vec<Function>,
     /// The cells that instructions and other cells refer to.
@@ -28,7 +41,12 @@ pub struct Module {
     pub coverage: Coverage,
 }
 
-/// Whether every method of the contract is in its module.
+/// A contract with every rule checked. What the rules are is told in
+/// [`Rule`](crate::Rule).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Module(Draft);
+
+/// Whether every method of the contract is in its draft.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Coverage {
     /// The method table is read whole, or the contract has none.
@@ -37,7 +55,7 @@ pub enum Coverage {
     Partial,
 }
 
-/// The place of a function in its [`Module`].
+/// The place of a function in its [`Draft`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FunctionId(pub usize);
 
@@ -48,4 +66,30 @@ pub struct Function {
     pub method: Option<MethodId>,
     /// Never empty: the first block is where the function starts.
     pub blocks: Vec<Block>,
+}
+
+impl Draft {
+    /// Finds everything that is wrong, not only the first of it.
+    pub fn verify(self) -> Result<Module, Rejected> {
+        let faults = find_faults(&self);
+        if faults.is_empty() {
+            Ok(Module(self))
+        } else {
+            let draft = self;
+            Err(Rejected { draft, faults })
+        }
+    }
+}
+
+impl Module {
+    #[must_use]
+    pub fn draft(&self) -> &Draft {
+        &self.0
+    }
+
+    /// Gives it back to be changed. It must be checked again after that.
+    #[must_use]
+    pub fn into_draft(self) -> Draft {
+        self.0
+    }
 }

@@ -1,6 +1,6 @@
 //! What commands do to the names on the stack.
 
-use ltvm::{Block, Coverage, Exit, Function, Module, Value, print};
+use ltvm::{Block, Coverage, Draft, Exit, Function, Value, print};
 use ltvm_asm::{Effect, all, disassemble};
 use ltvm_cell::read;
 use ltvm_lift::lift;
@@ -105,7 +105,7 @@ fn a_command_that_stops_the_lifting_leaves_the_stack_whole() {
 }
 
 fn text(hex: &str) -> String {
-    print(&Module {
+    print(&Draft {
         functions: vec![Function {
             method: None,
             blocks: vec![block(hex)],

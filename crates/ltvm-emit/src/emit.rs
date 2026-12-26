@@ -29,13 +29,13 @@ use alloc::{
     vec::Vec,
 };
 
-use ltvm::{Block, BlockId, Coverage, Exit, Function, FunctionId, Immediate, Module};
+use ltvm::{Block, BlockId, Coverage, Draft, Exit, Function, FunctionId, Immediate, Module};
 use ltvm_asm::{
     Body, BodyId, Code, Command, End, Method, Methods, Operand, Register, cell, context, control,
 };
 
 use crate::{
-    command::call_with,
+    command::{call_with, pushes_code},
     error::Error,
     graph::Graph,
     loops::prepare,
@@ -50,15 +50,15 @@ const NUMBERS: core::ops::RangeInclusive<i32> = -(1 << 18)..=(1 << 18) - 1;
 
 /// Writes the commands of a whole contract. The first function is the entry.
 pub fn emit(module: &Module) -> Result<Code, Error> {
-    let Module {
+    let Draft {
         functions,
         cells,
         coverage,
-    } = module;
+    } = module.draft();
     if *coverage == Coverage::Partial {
         return Err(Error::MissingMethods);
     }
-    let mut cells = Cells::new(cells)?;
+    let mut cells = Cells::new(cells);
     let mut bodies = Bodies::new(functions.len());
     let moves = Moves::new();
     let callees: Vec<Callee> = functions.iter().map(Callee::new).collect();
@@ -170,11 +170,11 @@ fn find_methods(functions: &[Function]) -> Result<Methods, Error> {
             continue;
         };
         let body = BodyId(place);
-        if !NUMBERS.contains(&number.0) || methods.insert(number, Method { number, body }).is_some()
-        {
+        if !NUMBERS.contains(&number.0) {
             let function = FunctionId(place);
             return Err(Error::WrongMethod { function });
         }
+        methods.insert(number, Method { number, body });
     }
     if methods.is_empty() {
         return Ok(Methods::Absent);
@@ -190,7 +190,7 @@ fn find_methods(functions: &[Function]) -> Result<Methods, Error> {
 /// finds it.
 fn calls(function: &Function) -> bool {
     let insts = function.blocks.iter().flat_map(|block| &block.body);
-    let mut insts = insts.filter(|inst| inst.op != cell::PUSHCONT);
+    let mut insts = insts.filter(|inst| !pushes_code(inst));
     insts.any(|inst| {
         let reads = inst.op == control::PUSHCTR;
         inst.immediates.iter().any(|immediate| match immediate {

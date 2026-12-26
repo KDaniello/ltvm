@@ -3,10 +3,10 @@
 use std::{fs, path::PathBuf};
 
 use ltvm_asm::{
-    Body, BodyId, Code, Command, End, Error, Method, MethodId, Methods, Op, Operand, Register,
-    arithmetic, assemble, cell, context, control, dictionary, disassemble, stack,
+    Body, BodyId, Code, Command, Data, End, Error, Layout, Method, MethodId, Methods, Op, Operand,
+    Register, all, arithmetic, assemble, cell, context, control, dictionary, disassemble, stack,
 };
-use ltvm_cell::{Cell, Cells, Tree, read, write};
+use ltvm_cell::{Bits, Cell, Cells, Tree, read, write};
 
 fn command(op: Op, operands: &[Operand]) -> Command {
     let operands = operands.to_vec();
@@ -187,4 +187,63 @@ fn code_that_is_not_understood_is_not_written_anew() {
     unknown.end = End::Unknown;
     let error = Error::UnknownCode { body: BodyId(0) };
     assert_eq!(assemble(&code(vec![unknown])), Err(error));
+}
+
+/// Something of every kind, small and great.
+fn operands() -> Vec<Operand> {
+    let slice = |bytes: usize, bits: usize| {
+        let bits = Bits::new(vec![0xAA; bytes], bits).expect("the bytes hold the bits");
+        let refs = vec![];
+        Operand::Slice(Data { bits, refs })
+    };
+    let numbers = [-(1 << 40), -129, -16, -1, 0, 1, 5, 200, 255, 300, 1 << 40];
+    let places = [-3, -1, 0, 1, 15, 16, 255, 256];
+    let registers = [0, 4, 5, 6, 7, 8].map(|number| Operand::Register(Register(number)));
+    let slices = [slice(0, 0), slice(1, 8), slice(1, 3), slice(100, 800)];
+    let mut samples: Vec<Operand> = numbers.map(number).to_vec();
+    samples.extend(places.map(Operand::Stack));
+    samples.extend(registers);
+    samples.extend(slices);
+    samples
+}
+
+#[test]
+fn an_operand_fits_exactly_if_it_can_be_written() {
+    let samples = operands();
+    let mut fitting = 0;
+    for op in all() {
+        // One operand is changed at a time, the others stay the first that fits.
+        let carries =
+            |layout: &Layout| matches!(layout, Layout::Cell | Layout::CodeRef | Layout::Code(_));
+        if op.layout().iter().any(carries) {
+            continue;
+        }
+        let count = op.layout().len();
+        for one_operand in &samples {
+            for other in &samples {
+                let operands: Vec<Operand> = [one_operand, other, other]
+                    .into_iter()
+                    .take(count)
+                    .cloned()
+                    .collect();
+                let written = one(op, &operands);
+                match op.misfit(&operands) {
+                    None => {
+                        fitting += 1;
+                        assert!(written.is_ok(), "{} {operands:?}", op.name());
+                    }
+                    Some(index) => {
+                        let error = Error::WrongOperand { op, index };
+                        assert_eq!(written, Err(error), "{} {operands:?}", op.name());
+                    }
+                }
+                if count < 2 {
+                    break;
+                }
+            }
+        }
+        let many = vec![Operand::Methods; count + 1];
+        assert!(op.misfit(&many).is_some(), "{}", op.name());
+    }
+    assert!(fitting > 1000, "{fitting}");
 }

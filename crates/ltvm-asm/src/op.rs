@@ -3,8 +3,10 @@
 use core::ops::RangeInclusive;
 
 use crate::{
+    code::Operand,
     effect::Effect,
     layout::{Field, Layout},
+    operand::find_misfit,
 };
 
 /// The machine looks at this many bits to tell an instruction.
@@ -81,6 +83,13 @@ impl Op {
     #[must_use]
     pub fn layout(self) -> &'static [Layout] {
         self.layout
+    }
+
+    /// The first operand that the instruction has no place for. It may be of
+    /// another kind, too great, missing, or one too many.
+    #[must_use]
+    pub fn misfit(self, operands: &[Operand]) -> Option<usize> {
+        find_misfit(self.layout, operands)
     }
 
     #[must_use]

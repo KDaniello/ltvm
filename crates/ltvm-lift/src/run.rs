@@ -12,13 +12,12 @@
 //! The same is done with a call of a method if it is not known how many values
 //! it gives back.
 
-use ltvm::{Exit, Immediate, Value};
+use ltvm::{Below, Exit, Immediate, Value};
 use ltvm_asm::{Command, End, Op, Register, control};
 
 use crate::{
     contract::Halt,
     conts::{C3, Cont, ContId, Kind},
-    draft::Below,
     path::Path,
     stack::Slot,
     steer::UNKNOWN_JUMP,
@@ -94,7 +93,7 @@ impl Path<'_, '_> {
     /// there from the stack.
     fn has_own_methods(&self) -> bool {
         let [.., c3] = self.state.registers.0;
-        let start = self.draft.state(ltvm::BlockId(0));
+        let start = self.sketch.state(ltvm::BlockId(0));
         let is_same = start.is_some_and(|start| start.registers.0.last() == Some(&c3));
         is_same || self.contract.conts.cont(c3).kind == Kind::Unknown
     }
@@ -106,8 +105,8 @@ impl Path<'_, '_> {
         if let Some(c3) = self.state.registers.0.get_mut(C3) {
             *c3 = unknown;
         }
-        self.draft.leaks = true;
-        self.draft.changed.insert(C3);
+        self.sketch.leaks = true;
+        self.sketch.changed.insert(C3);
         Ok(())
     }
 }

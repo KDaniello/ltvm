@@ -7,22 +7,22 @@
 use std::{fs, path::PathBuf};
 
 use ltvm::{
-    Block, BlockId, Coverage, ErrorCode, Exit, ExitCode, Function, FunctionId, Immediate, Inst,
-    MethodId, Module, Reason, Target, Value, print,
+    Block, BlockId, Coverage, Draft, ErrorCode, Exit, ExitCode, Function, FunctionId, Immediate,
+    Inst, MethodId, Reason, Target, Value, print,
 };
 use ltvm_asm::{BodyId, Code, End, Operand, arithmetic, assemble, control, disassemble};
 use ltvm_cell::{read, write};
 use ltvm_emit::{Error, emit};
 use ltvm_lift::lift;
 
-fn contract(name: &str) -> Module {
+fn contract(name: &str) -> Draft {
     let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/contracts");
     let bytes = fs::read(fixtures.join(format!("{name}.boc"))).expect("the contract is there");
     lift(&disassemble(read(&bytes).expect("the contract is whole")))
 }
 
 /// The IR of a program of one cell.
-fn program(hex: &str) -> Module {
+fn program(hex: &str) -> Draft {
     let length = u8::try_from(hex.len() / 2).expect("a short program");
     let mut bag = vec![0xB5, 0xEE, 0x9C, 0x72, 1, 1, 1, 1, 0, length + 2, 0];
     bag.extend([0, 2 * length]);
@@ -33,9 +33,15 @@ fn program(hex: &str) -> Module {
     lift(&disassemble(read(&bag).expect("the bag is whole")))
 }
 
+/// Checks a draft and writes it.
+fn emitted(draft: &Draft) -> Result<Code, Error> {
+    let module = draft.clone().verify();
+    emit(&module.unwrap_or_else(|rejected| panic!("{rejected}")))
+}
+
 /// Writes a module, puts it into cells and takes the cells apart again.
-fn remake(module: &Module) -> Code {
-    let code = emit(module).expect("the module can be written");
+fn remake(module: &Draft) -> Code {
+    let code = emitted(module).expect("the module can be written");
     let tree = assemble(&code).expect("the code can be put into cells");
     disassemble(read(&write(&tree)).expect("the bag is whole"))
 }
@@ -82,7 +88,7 @@ fn every_contract_is_written_and_understood_again() {
         let module = contract(name);
         let again = lift(&remake(&module));
         assert_eq!(again.coverage, Coverage::Full, "{name}");
-        let numbers = |module: &Module| -> Vec<Option<MethodId>> {
+        let numbers = |module: &Draft| -> Vec<Option<MethodId>> {
             module
                 .functions
                 .iter()
@@ -183,7 +189,7 @@ fn a_function_cannot_both_lose_the_stack_and_keep_it() {
     let handler = block(&[0, 1], Exit::Return(vec![]));
     let function = FunctionId(0);
     assert_eq!(
-        emit(&module(vec![fails, handler])),
+        emitted(&module(vec![fails, handler])),
         Err(Error::WrongReturn { function })
     );
 }
@@ -275,8 +281,8 @@ fn to(block: usize, args: &[u32]) -> Target {
     }
 }
 
-fn module(blocks: Vec<Block>) -> Module {
-    Module {
+fn module(blocks: Vec<Block>) -> Draft {
+    Draft {
         functions: vec![Function {
             method: None,
             blocks,
@@ -309,7 +315,7 @@ fn a_loop_with_two_ways_in_gets_a_chooser() {
 fn a_module_that_is_not_known_whole_is_refused() {
     let mut partial = module(vec![block(&[], Exit::Return(vec![]))]);
     partial.coverage = Coverage::Partial;
-    assert_eq!(emit(&partial), Err(Error::MissingMethods));
+    assert_eq!(emitted(&partial), Err(Error::MissingMethods));
     let unknown = module(vec![block(
         &[],
         Exit::Unknown {
@@ -321,7 +327,7 @@ fn a_module_that_is_not_known_whole_is_refused() {
         function: FunctionId(0),
         block: BlockId(0),
     };
-    assert_eq!(emit(&unknown), Err(error));
+    assert_eq!(emitted(&unknown), Err(error));
 }
 
 #[test]
@@ -335,13 +341,13 @@ fn a_call_needs_a_method_number() {
     });
     let function = FunctionId(0);
     assert_eq!(
-        emit(&module(vec![calling])),
+        emitted(&module(vec![calling])),
         Err(Error::WrongCall { function })
     );
 }
 
 /// A contract whose entry calls the method with the number.
-fn calling(number: i32) -> Module {
+fn calling(number: i32) -> Draft {
     let mut entry = block(&[], Exit::Return(vec![]));
     entry.body.push(Inst {
         op: control::CALLDICT,
@@ -390,12 +396,12 @@ fn a_call_by_any_number_is_written() {
 }
 
 #[test]
-fn a_method_number_is_one_of_a_kind_and_fits_into_a_key() {
-    for numbers in [[7, 7], [7, 1 << 18], [7, -(1 << 18) - 1]] {
+fn a_method_number_fits_into_a_key() {
+    for numbers in [[7, 1 << 18], [7, -(1 << 18) - 1]] {
         let mut contract = module(vec![block(&[], Exit::Return(vec![]))]);
         contract.functions.extend(numbers.map(method));
         let function = FunctionId(2);
-        assert_eq!(emit(&contract), Err(Error::WrongMethod { function }));
+        assert_eq!(emitted(&contract), Err(Error::WrongMethod { function }));
     }
 }
 
@@ -415,7 +421,7 @@ fn more_values_than_can_be_reached_are_refused() {
     wide.exit = Exit::Return(all);
     let function = FunctionId(0);
     assert_eq!(
-        emit(&module(vec![wide])),
+        emitted(&module(vec![wide])),
         Err(Error::StackTooDeep { function })
     );
 }

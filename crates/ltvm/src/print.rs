@@ -1,4 +1,4 @@
-//! A [`Module`] as text, for the people who work on LTVM.
+//! A [`Draft`] as text, for the people who work on LTVM.
 //!
 //! ```text
 //! fn f0 = method 0 {
@@ -74,17 +74,17 @@ use crate::{
     block::{Block, BlockId, ErrorCode, Exit, ExitCode, Reason, Target, Value},
     data::{Cell, CellId, Data},
     inst::{Immediate, Inst},
-    module::{Coverage, Function, FunctionId, Module},
+    module::{Coverage, Draft, Function, FunctionId},
 };
 
-/// Shows everything a module holds, one instruction a line. Never fails.
+/// Shows everything a draft holds, one instruction a line. Never fails.
 #[must_use]
-pub fn print(module: &Module) -> String {
-    let Module {
+pub fn print(draft: &Draft) -> String {
+    let Draft {
         functions,
         cells,
         coverage,
-    } = module;
+    } = draft;
     let mut texts = Vec::new();
     if !cells.is_empty() {
         let lines = cells.iter().enumerate();

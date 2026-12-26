@@ -2,7 +2,8 @@
 
 use alloc::{vec, vec::Vec};
 
-use ltvm_asm::{Command, Op, Operand, Register, arithmetic, control};
+use ltvm::Inst;
+use ltvm_asm::{Command, Control, Effect, Op, Operand, Register, arithmetic, control};
 
 /// Calls the code on top with so many values. The others are out of its reach.
 /// It gives back so many, or all that it has. None if a number does not fit.
@@ -72,4 +73,9 @@ pub(crate) fn numbered(op: Op, number: i32) -> Command {
 pub(crate) fn registered(op: Op, register: u8) -> Command {
     let operands = vec![Operand::Register(Register(register))];
     Command { op, operands }
+}
+
+/// Whether all that the instruction does is push code that it carries.
+pub(crate) fn pushes_code(inst: &Inst) -> bool {
+    matches!(inst.op.effect(), Effect::Control(Control::PushCode(_)))
 }

@@ -7,7 +7,7 @@ use alloc::{
     vec::Vec,
 };
 
-use ltvm::{Block, BlockId, Made};
+use ltvm::{Block, BlockId, Flow, Made};
 
 /// The ways of a function that starts with block 0. Blocks that are not reached
 /// have no place in it.
@@ -25,6 +25,7 @@ pub(crate) struct Graph {
     pub(crate) loops: BTreeMap<BlockId, BTreeSet<BlockId>>,
     /// Blocks whose first parameter is the count that a `repeat` has left.
     pub(crate) counted: BTreeSet<BlockId>,
+    flow: Flow,
 }
 
 impl Graph {
@@ -37,10 +38,9 @@ impl Graph {
         let ways = blocks.iter().flat_map(Block::ways);
         let counted = ways.filter(|way| way.made == Made::First);
         let counted = counted.map(|way| way.target.block).collect();
-        let order = order_of(&after);
-        after.retain(|id, _| order.contains_key(id));
-        let mut listed: Vec<BlockId> = order.keys().copied().collect();
-        listed.sort_unstable_by_key(|id| order.get(id));
+        let flow = Flow::new(blocks);
+        let listed = flow.order().to_vec();
+        after.retain(|id, _| flow.is_reached(*id));
         let mut before: BTreeMap<BlockId, Vec<BlockId>> = BTreeMap::new();
         for id in &listed {
             for target in after.get(id).into_iter().flatten() {
@@ -53,31 +53,25 @@ impl Graph {
         });
         let mut graph = Self {
             handlers: handlers.collect(),
+            places: listed.iter().copied().zip(0..).collect(),
+            dominator: listed
+                .iter()
+                .filter_map(|id| Some((*id, flow.above(*id)?)))
+                .collect(),
             order: listed,
-            places: order,
             after,
             before,
-            dominator: BTreeMap::new(),
             loops: BTreeMap::new(),
             counted,
+            flow,
         };
-        graph.find_dominators();
         graph.find_loops();
         graph
     }
 
     /// Whether every way to the block goes through the first one.
     pub(crate) fn dominates(&self, first: BlockId, block: BlockId) -> bool {
-        let mut block = block;
-        loop {
-            if block == first {
-                return true;
-            }
-            match self.dominator.get(&block) {
-                Some(above) if self.places.get(above) >= self.places.get(&first) => block = *above,
-                Some(_) | None => return false,
-            }
-        }
+        self.flow.dominates(first, block)
     }
 
     pub(crate) fn is_reached_once(&self, block: BlockId) -> bool {
@@ -108,38 +102,6 @@ impl Graph {
         around
     }
 
-    /// Goes over the blocks until nothing changes: the nearest block above two
-    /// is found by going up from the one that comes later.
-    fn find_dominators(&mut self) {
-        let mut is_changed = true;
-        while is_changed {
-            is_changed = false;
-            for id in self.order.iter().skip(1) {
-                let known = self.before.get(id).into_iter().flatten().filter(|above| {
-                    self.dominator.contains_key(above) || Some(*above) == self.order.first()
-                });
-                let above = known.copied().reduce(|one, other| self.meet(one, other));
-                if let Some(above) = above
-                    && self.dominator.insert(*id, above) != Some(above)
-                {
-                    is_changed = true;
-                }
-            }
-        }
-    }
-
-    fn meet(&self, mut one: BlockId, mut other: BlockId) -> BlockId {
-        while one != other {
-            let is_later = self.places.get(&one) > self.places.get(&other);
-            let later = if is_later { &mut one } else { &mut other };
-            *later = *self
-                .dominator
-                .get(later)
-                .expect("the first block is above all");
-        }
-        one
-    }
-
     fn find_loops(&mut self) {
         for from in &self.order {
             for to in self.after.get(from).into_iter().flatten() {
@@ -157,25 +119,4 @@ impl Graph {
             }
         }
     }
-}
-
-/// The place of each block that is reached from block 0. A block is done after
-/// all it leads to, and the order is that from its end.
-fn order_of(after: &BTreeMap<BlockId, Vec<BlockId>>) -> BTreeMap<BlockId, usize> {
-    let mut done = Vec::new();
-    let mut seen = BTreeSet::from([BlockId(0)]);
-    let mut left = vec![(BlockId(0), 0)];
-    while let Some((id, next)) = left.pop() {
-        match after.get(&id).and_then(|targets| targets.get(next)) {
-            Some(target) => {
-                left.push((id, next + 1));
-                if seen.insert(*target) {
-                    left.push((*target, 0));
-                }
-            }
-            None => done.push(id),
-        }
-    }
-    let order = done.into_iter().rev().enumerate();
-    order.map(|(place, id)| (id, place)).collect()
 }

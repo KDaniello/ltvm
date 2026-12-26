@@ -29,15 +29,13 @@ use alloc::{
 };
 
 use ltvm::{
-    Block, BlockId, ErrorCode, Exit, Function, FunctionId, Immediate, Inst, Made, MethodId, Target,
-    Value,
+    Below, Block, BlockId, ErrorCode, Exit, Function, FunctionId, Immediate, Inst, Made, MethodId,
+    Signature, Target, Value,
 };
-use ltvm_asm::{
-    Command, Data, Op, Operand, arithmetic, cell, control, dictionary, stack as moves_of,
-};
+use ltvm_asm::{Command, Data, Op, Operand, arithmetic, control, dictionary, stack as moves_of};
 
 use crate::{
-    command::{bare, call_with, give, numbered, push_number, registered},
+    command::{bare, call_with, give, numbered, push_number, pushes_code, registered},
     error::Error,
     graph::Graph,
     live::Live,
@@ -119,7 +117,6 @@ struct Path {
     steps: Vec<Step>,
 }
 
-/// What one block needs to know of a function.
 /// What a caller must know of a function.
 pub(crate) struct Callee {
     number: Option<i32>,
@@ -127,6 +124,7 @@ pub(crate) struct Callee {
     empties: bool,
 }
 
+/// The function whose blocks are written.
 pub(crate) struct Subject<'a> {
     pub(crate) id: FunctionId,
     pub(crate) blocks: &'a [Block],
@@ -136,10 +134,10 @@ pub(crate) struct Subject<'a> {
 
 impl Callee {
     pub(crate) fn new(function: &Function) -> Self {
-        let mut exits = function.blocks.iter().map(|block| &block.exit);
+        let signature = Signature::find(&function.blocks);
         Self {
             number: function.method.map(|MethodId(number)| number),
-            empties: exits.any(|exit| matches!(exit, Exit::ReturnOnly(_))),
+            empties: signature.is_some_and(|signature| signature.leaves == Below::Nothing),
         }
     }
 }
@@ -320,9 +318,7 @@ impl<'a> Placer<'a> {
         let left = path.stack.slots.len() - inst.args.len();
         path.stack.slots.truncate(left);
         let step = match inst.immediates.as_slice() {
-            [Immediate::Function(id)] if inst.op == cell::PUSHCONT => {
-                Step::Push(Code::Function(*id))
-            }
+            [Immediate::Function(id)] if pushes_code(inst) => Step::Push(Code::Function(*id)),
             [Immediate::Function(id)] => {
                 let calls = self.call(*id, inst)?;
                 path.steps.extend(calls.into_iter().map(Step::Command));
@@ -330,10 +326,9 @@ impl<'a> Placer<'a> {
             }
             immediates => {
                 let operands = immediates.iter().map(|part| self.operand(part));
-                let operands: Option<Vec<Operand>> = operands.collect();
                 Step::Command(Command {
                     op: inst.op,
-                    operands: operands.ok_or(Error::WrongInst { op: inst.op })?,
+                    operands: operands.collect(),
                 })
             }
         };
@@ -367,19 +362,16 @@ impl<'a> Placer<'a> {
         Ok(find.into_iter().chain(call).collect())
     }
 
-    fn operand(&self, immediate: &Immediate) -> Option<Operand> {
+    fn operand(&self, immediate: &Immediate) -> Operand {
         match immediate {
-            Immediate::Number(number) => Some(Operand::Number(*number)),
-            Immediate::Register(register) => Some(Operand::Register(*register)),
-            Immediate::Slice(data) => {
-                let refs = data.refs.iter().map(|id| self.cells.find(*id));
-                Some(Operand::Slice(Data {
-                    bits: data.bits.clone(),
-                    refs: refs.collect::<Option<_>>()?,
-                }))
-            }
-            Immediate::Cell(id) => Some(Operand::Cell(self.cells.find(*id)?)),
-            Immediate::Function(_) => None,
+            Immediate::Number(number) => Operand::Number(*number),
+            Immediate::Register(register) => Operand::Register(*register),
+            Immediate::Slice(data) => Operand::Slice(Data {
+                bits: data.bits.clone(),
+                refs: data.refs.iter().map(|id| self.cells.find(*id)).collect(),
+            }),
+            Immediate::Cell(id) => Operand::Cell(self.cells.find(*id)),
+            Immediate::Function(_) => unreachable!("a function stands alone"),
         }
     }
 

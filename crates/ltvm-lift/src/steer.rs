@@ -12,7 +12,7 @@
 
 use alloc::vec;
 
-use ltvm::{ErrorCode, Exit, ExitCode, FunctionId, Immediate, Inst, Reason, Target, Value};
+use ltvm::{Below, ErrorCode, Exit, ExitCode, FunctionId, Immediate, Inst, Reason, Target, Value};
 use ltvm_asm::{
     Amount, Command, Control, Cycle, Leaving, Op, Operand, Register, Saving, Source, Way, When,
     control,
@@ -21,8 +21,8 @@ use ltvm_asm::{
 use crate::{
     contract::Halt,
     conts::{C0, C1, C2, C3, ContId, Kind, Turn},
-    draft::{Below, State},
     path::Path,
+    sketch::State,
     stack::Slot,
 };
 
@@ -391,7 +391,7 @@ impl Path<'_, '_> {
         }
         let changed = self.contract.changed_by(id);
         self.lost.extend(&changed);
-        self.draft.changed.extend(changed);
+        self.sketch.changed.extend(changed);
         let inst = Inst {
             op,
             args: self.args(signature.takes)?,

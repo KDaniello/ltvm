@@ -1,6 +1,6 @@
 use std::{fs, path::PathBuf};
 
-use ltvm::{Block, Coverage, Exit, MethodId, Module, Reason};
+use ltvm::{Block, Coverage, Draft, Exit, MethodId, Reason};
 use ltvm_asm::{Body, BodyId, Code, Command, End, Method, Methods, context, disassemble, stack};
 use ltvm_cell::{CellId, Tree, read};
 use ltvm_lift::lift;
@@ -49,7 +49,7 @@ fn unknown(reason: Reason) -> Exit {
     }
 }
 
-fn exits(module: &Module) -> Vec<Exit> {
+fn exits(module: &Draft) -> Vec<Exit> {
     let blocks = module
         .functions
         .iter()

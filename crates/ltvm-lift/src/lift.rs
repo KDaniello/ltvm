@@ -33,14 +33,14 @@
 
 use alloc::vec::Vec;
 
-use ltvm::{Block, BlockId, Coverage, Function, FunctionId, Module, Value};
+use ltvm::{Below, Block, BlockId, Coverage, Draft, Function, FunctionId, Signature, Value};
 use ltvm_asm::{Code, Methods};
 
 use crate::{
-    contract::{Assumed, Contract, Halt, Lifted, Signature},
+    contract::{Assumed, Contract, Halt, Lifted, guess},
     conts::{Kind, Registers},
-    draft::{Below, Draft, Reach, State},
     path::Path,
+    sketch::{Reach, Sketch, State},
     stack::{Slot, Stack},
     tidy::tidy,
     unused::drop_unused,
@@ -95,7 +95,7 @@ impl Waiting {
 /// with, then the methods in the order of the table, then code that is only
 /// used as a value.
 #[must_use]
-pub fn lift(code: &Code) -> Module {
+pub fn lift(code: &Code) -> Draft {
     let coverage = match &code.methods {
         Methods::Absent => Coverage::Full,
         Methods::Found { unread, .. } if unread.is_empty() => Coverage::Full,
@@ -120,7 +120,7 @@ pub fn lift(code: &Code) -> Module {
         contract.start_again();
     }
     let lifted = contract.lifted.into_values();
-    Module {
+    Draft {
         functions: drop_unused(lifted.map(|lifted| lifted.function).collect()),
         cells: contract.cells.finish(),
         coverage,
@@ -178,22 +178,22 @@ fn lift_function(contract: &mut Contract<'_>, id: FunctionId) -> Result<Lifted, 
     contract.start_function();
     let mut params = 0;
     loop {
-        let mut draft = Draft::default();
+        let mut sketch = Sketch::default();
         if params == PARAMS_MAX {
-            draft.reach = Reach::Deepest;
+            sketch.reach = Reach::Deepest;
         }
-        match lift_blocks(contract, &mut draft, id, params) {
+        match lift_blocks(contract, &mut sketch, id, params) {
             Ok(blocks) => {
                 let blocks = tidy(blocks);
-                let is_kept = |_: &Signature| !draft.leaks;
+                let is_kept = |_: &Signature| !sketch.leaks;
                 return Ok(Lifted {
                     signature: Signature::find(&blocks).filter(is_kept),
-                    guess: Signature::guess(&blocks).filter(is_kept),
+                    guess: guess(&blocks).filter(is_kept),
                     function: Function {
                         method: source.method,
                         blocks,
                     },
-                    changed: draft.changed,
+                    changed: sketch.changed,
                     relies_on: contract.relies_on.clone(),
                 });
             }
@@ -206,15 +206,15 @@ fn lift_function(contract: &mut Contract<'_>, id: FunctionId) -> Result<Lifted, 
 
 fn lift_blocks(
     contract: &mut Contract<'_>,
-    draft: &mut Draft,
+    sketch: &mut Sketch,
     id: FunctionId,
     params: usize,
 ) -> Result<Vec<Block>, Halt> {
     let state = first_state(contract, id, params);
-    draft.target(state);
+    sketch.target(state);
     let mut blocks = Vec::new();
-    while let Some(state) = draft.state(BlockId(blocks.len())).cloned() {
-        blocks.push(Path::new(contract, draft, state).block()?);
+    while let Some(state) = sketch.state(BlockId(blocks.len())).cloned() {
+        blocks.push(Path::new(contract, sketch, state).block()?);
     }
     Ok(blocks)
 }

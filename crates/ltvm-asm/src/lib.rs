@@ -13,6 +13,7 @@ mod error;
 mod int;
 mod layout;
 mod op;
+mod operand;
 mod operations;
 mod shuffle;
 

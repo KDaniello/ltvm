@@ -1,10 +1,13 @@
 //! Why a module could not become code.
+//!
+//! A module is checked, so nothing here means that it is wrong. It means that
+//! there is no way to write it yet, or that a part of it is not understood.
 
 use core::fmt;
 
-use ltvm::{BlockId, FunctionId, Op};
+use ltvm::{BlockId, FunctionId};
 
-/// What is wrong with the module, or what is not supported in it.
+/// What is not known of the module, or not supported in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
     /// The module does not hold every method of the contract.
@@ -14,12 +17,9 @@ pub enum Error {
         function: FunctionId,
         block: BlockId,
     },
-    /// The instruction has no place for what it is given.
-    WrongInst { op: Op },
     /// A call names a function that has no method number.
     WrongCall { function: FunctionId },
-    /// The number of a method does not fit into a key of the table, or another
-    /// method has it already.
+    /// The number of a method does not fit into a key of the table.
     WrongMethod { function: FunctionId },
     /// More values are alive at once than the instructions can reach.
     StackTooDeep { function: FunctionId },
@@ -31,8 +31,6 @@ pub enum Error {
     WrongReturn { function: FunctionId },
     /// The entry leads to the methods from inside a loop or a handler.
     WrongEntry { function: FunctionId },
-    /// No cell can hold this.
-    Cell(ltvm_cell::Error),
 }
 
 impl fmt::Display for Error {
@@ -46,10 +44,9 @@ impl fmt::Display for Error {
                     block.0, function.0
                 )
             }
-            Self::WrongInst { op } => write!(out, "an instruction {} is wrong", op.name()),
             Self::WrongCall { function } => write!(out, "f{} cannot be called", function.0),
             Self::WrongMethod { function } => {
-                write!(out, "the method number of f{} is wrong", function.0)
+                write!(out, "the method number of f{} is too long", function.0)
             }
             Self::StackTooDeep { function } => {
                 write!(out, "f{} keeps more than 255 values", function.0)
@@ -67,15 +64,8 @@ impl fmt::Display for Error {
             Self::WrongEntry { function } => {
                 write!(out, "f{} goes to a method from inside a loop", function.0)
             }
-            Self::Cell(error) => write!(out, "{error}"),
         }
     }
 }
 
 impl core::error::Error for Error {}
-
-impl From<ltvm_cell::Error> for Error {
-    fn from(error: ltvm_cell::Error) -> Self {
-        Self::Cell(error)
-    }
-}

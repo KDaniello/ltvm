@@ -14,7 +14,7 @@ use alloc::{
     vec::Vec,
 };
 
-use ltvm::{BlockId, Target, Value};
+use ltvm::{Below, BlockId, Target, Value};
 
 use crate::{
     conts::{ContId, Conts, Registers},
@@ -36,14 +36,6 @@ pub(crate) struct State {
     pub(crate) below: Below,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Below {
-    /// What the caller has left there.
-    Caller,
-    /// Nothing: an error has emptied the stack.
-    Nothing,
-}
-
 /// A state without its values.
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct Shape {
@@ -55,7 +47,7 @@ struct Shape {
 }
 
 #[derive(Default)]
-pub(crate) struct Draft {
+pub(crate) struct Sketch {
     /// How every block starts. The list grows as blocks are lifted.
     states: Vec<State>,
     known: BTreeMap<Shape, BlockId>,
@@ -127,7 +119,7 @@ impl State {
     }
 }
 
-impl Draft {
+impl Sketch {
     pub(crate) fn new_value(&mut self) -> Value {
         let value = Value(self.named);
         self.named = self

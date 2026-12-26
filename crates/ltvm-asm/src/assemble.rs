@@ -24,16 +24,14 @@ use ltvm_cell::{
 };
 
 use crate::{
-    code::{Body, BodyId, Code, Command, Data, End, Method, MethodId, Methods, Operand, Register},
+    code::{Body, BodyId, Code, Command, Data, End, Method, MethodId, Methods, Operand},
     error::Error,
-    int::Int,
-    layout::{Field, LONG_LENGTH_BITS, Layout, REGISTER_BITS, Run, TEXT_LENGTH_BITS, long_bits},
+    layout::Layout,
     op::Op,
+    operand::{write_operand, write_run},
     operations::cell,
 };
 
-/// The machine has registers `c0` to `c5` and `c7`.
-const REGISTERS: [u8; 7] = [0, 1, 2, 3, 4, 5, 7];
 /// The forms of `pushcont` that carry the code, the shorter one first.
 const PUSHES: [Op; 2] = [cell::PUSHCONT_SHORT, cell::PUSHCONT];
 
@@ -155,21 +153,14 @@ impl<'a> Assembler<'a> {
             return self.write_push(command.op, *id);
         }
         let Command { op, operands } = command;
+        if let Some(index) = op.misfit(operands) {
+            return Err(Error::WrongOperand { op: *op, index });
+        }
         let mut data = Data::default();
         data.bits
             .append(u64::from(op.code()), usize::from(op.bits()));
-        if op.layout().len() != operands.len() {
-            let index = operands.len();
-            return Err(Error::WrongOperand { op: *op, index });
-        }
-        let mut before = None;
-        for (index, (layout, operand)) in op.layout().iter().zip(operands).enumerate() {
-            let is_deeper =
-                !matches!(layout, Layout::Deeper(_)) || before < Some(operand_place(operand));
-            before = Some(operand_place(operand));
-            self.write_operand(&mut data, *layout, operand)?
-                .filter(|()| is_deeper)
-                .ok_or(Error::WrongOperand { op: *op, index })?;
+        for (layout, operand) in op.layout().iter().zip(operands) {
+            self.write_operand(&mut data, *layout, operand)?;
         }
         Ok(data)
     }
@@ -198,45 +189,26 @@ impl<'a> Assembler<'a> {
         Ok(data)
     }
 
-    /// None if the instruction has no place for such an operand.
+    /// Writes an operand that is known to fit, after the cells it refers to.
     fn write_operand(
         &mut self,
         data: &mut Data,
         layout: Layout,
         operand: &Operand,
-    ) -> Result<Option<()>, Error> {
-        match (layout, operand) {
-            (Layout::Number(field), Operand::Number(number)) => Ok(number
-                .to_i64()
-                .and_then(|number| write_field(data, field, number))),
-            (Layout::Long, Operand::Number(number)) => Ok(write_long(data, *number)),
-            (Layout::Stack(field) | Layout::Deeper(field), Operand::Stack(place)) => {
-                Ok(write_field(data, field, i64::from(*place)))
+    ) -> Result<(), Error> {
+        match operand {
+            Operand::Cell(id) => data.refs.push(self.copy(*id)?),
+            Operand::Methods => data.refs.push(self.write_table()?),
+            Operand::Code(id) => data.refs.push(self.cell_of(*id)?),
+            Operand::Slice(own) => {
+                let own = Operand::Slice(self.copy_data(own)?);
+                write_operand(data, layout, &own).expect("the operand fits");
             }
-            (Layout::Register, Operand::Register(Register(number))) => {
-                data.bits
-                    .append(u64::from(*number), usize::from(REGISTER_BITS));
-                Ok(REGISTERS.contains(number).then_some(()))
+            Operand::Number(_) | Operand::Stack(_) | Operand::Register(_) => {
+                write_operand(data, layout, operand).expect("the operand fits");
             }
-            (Layout::Cell, Operand::Cell(id)) => {
-                data.refs.push(self.copy(*id)?);
-                Ok(Some(()))
-            }
-            (Layout::Cell, Operand::Methods) => {
-                data.refs.push(self.write_table()?);
-                Ok(Some(()))
-            }
-            (Layout::CodeRef, Operand::Code(id)) => {
-                data.refs.push(self.cell_of(*id)?);
-                Ok(Some(()))
-            }
-            (Layout::Data(run), Operand::Slice(own)) => {
-                let own = self.copy_data(own)?;
-                Ok(write_run(data, run, &own))
-            }
-            (Layout::Text, Operand::Slice(own)) => Ok(write_text(data, own)),
-            (_, _) => Ok(None),
         }
+        Ok(())
     }
 
     fn copy(&mut self, id: CellId) -> Result<CellId, Error> {
@@ -316,80 +288,4 @@ fn key_of(MethodId(number): MethodId, key_bits: usize) -> u64 {
 /// No label of a dictionary takes more: two bits, a length and the whole key.
 fn label_bits_max(key_bits: usize) -> usize {
     2 + usize::try_from(key_bits.bit_width()).expect("64 bits are few") + key_bits
-}
-
-fn operand_place(operand: &Operand) -> i16 {
-    match operand {
-        Operand::Stack(place) => *place,
-        Operand::Number(_)
-        | Operand::Register(_)
-        | Operand::Cell(_)
-        | Operand::Methods
-        | Operand::Slice(_)
-        | Operand::Code(_) => 0,
-    }
-}
-
-fn write_field(data: &mut Data, field: Field, meaning: i64) -> Option<()> {
-    let written = field.written(meaning)?;
-    data.bits
-        .append(u64::from(written), usize::from(field.bits));
-    Some(())
-}
-
-/// The shortest length that has room for the number and its sign.
-fn write_long(data: &mut Data, number: Int) -> Option<()> {
-    let needed = number.bits();
-    let length = (0..=30).find(|length| u32::from(long_bits(*length)) >= needed)?;
-    let bits = u32::from(long_bits(length));
-    data.bits
-        .append(u64::from(length), usize::from(LONG_LENGTH_BITS));
-    for (piece, count) in number.pieces(bits) {
-        data.bits.append(piece, count);
-    }
-    Some(())
-}
-
-/// Counts of references and bytes, then the bits themselves. If the length
-/// leaves bits over the whole bytes, a one marks the end of the data.
-fn write_run(data: &mut Data, run: Run, own: &Data) -> Option<()> {
-    let extra = usize::from(run.extra);
-    let marked = own.bits.count() + usize::from(extra > 0);
-    let bytes = marked.saturating_sub(extra).div_ceil(8);
-    let whole = bytes * 8 + extra;
-    if extra == 0 && whole != own.bits.count() {
-        return None;
-    }
-    let refs = i64::try_from(own.refs.len()).ok()?;
-    match run.refs {
-        Some(field) => write_field(data, field, refs)?,
-        None if refs == 0 => {}
-        None => return None,
-    }
-    let length = u64::try_from(bytes).ok()?;
-    if length.checked_shr(u32::from(run.length_bits)) != Some(0) {
-        return None;
-    }
-    data.bits.append(length, usize::from(run.length_bits));
-    data.bits.extend(&own.bits);
-    if extra > 0 {
-        data.bits.append(1, 1);
-        for _ in marked..whole {
-            data.bits.append(0, 1);
-        }
-    }
-    data.refs.extend(&own.refs);
-    Some(())
-}
-
-fn write_text(data: &mut Data, own: &Data) -> Option<()> {
-    let length = own.bits.count() / 8;
-    let is_whole = own.bits.count().is_multiple_of(8) && own.refs.is_empty();
-    let written = u64::try_from(length.checked_sub(1)?).ok()?;
-    if !is_whole || written >> TEXT_LENGTH_BITS != 0 {
-        return None;
-    }
-    data.bits.append(written, usize::from(TEXT_LENGTH_BITS));
-    data.bits.extend(&own.bits);
-    Some(())
 }

@@ -5,13 +5,12 @@ use alloc::{
     vec::Vec,
 };
 
-use ltvm::{Block, Exit, Function, FunctionId, MethodId, Reason};
+use ltvm::{Block, Exit, Function, FunctionId, MethodId, Reason, Signature};
 use ltvm_asm::{BodyId, Code, Command, Control, Effect, End, Int, Methods, Operand, context};
 
 use crate::{
     cells::Cells,
     conts::{ContId, Conts, Kind},
-    draft::Below,
     stack::Slot,
 };
 
@@ -59,15 +58,6 @@ pub(crate) struct Lifted {
 pub(crate) struct Assumed {
     pub(crate) signature: Option<Signature>,
     pub(crate) changed: BTreeSet<usize>,
-}
-
-/// How many values a function takes and gives.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Signature {
-    pub(crate) takes: usize,
-    /// None if it never comes back.
-    pub(crate) gives: Option<usize>,
-    pub(crate) leaves: Below,
 }
 
 pub(crate) struct Contract<'a> {
@@ -311,51 +301,13 @@ impl<'a> Contract<'a> {
     }
 }
 
-impl Signature {
-    /// What the function does on those ways that are understood.
-    pub(crate) fn guess(blocks: &[Block]) -> Option<Self> {
-        let is_known =
-            |block: &&Block| !matches!(block.exit, Exit::Unknown { .. } | Exit::Run { .. });
-        let known: Vec<Block> = blocks.iter().filter(is_known).cloned().collect();
-        let takes = blocks.first()?.params.len();
-        let guess = Self::find(&known).filter(|guess| guess.gives.is_some())?;
-        Some(Self { takes, ..guess })
-    }
-
-    /// None if the function does not always come back with equally many values.
-    pub(crate) fn find(blocks: &[Block]) -> Option<Self> {
-        let mut gives = None;
-        let mut leaves = Below::Caller;
-        for block in blocks {
-            match &block.exit {
-                Exit::Return(values) if gives.is_none_or(|gives| gives == values.len()) => {
-                    gives = Some(values.len());
-                }
-                Exit::ReturnOnly(values) if gives.is_none_or(|gives| gives == values.len()) => {
-                    gives = Some(values.len());
-                    leaves = Below::Nothing;
-                }
-                Exit::Unreachable
-                | Exit::Throw { .. }
-                | Exit::Jump(_)
-                | Exit::Branch { .. }
-                | Exit::Repeat { .. }
-                | Exit::Either { .. } => {}
-                Exit::Return(_)
-                | Exit::ReturnOnly(_)
-                | Exit::ReturnAlt(_)
-                | Exit::Method { .. }
-                | Exit::Run { .. }
-                | Exit::Unknown { .. } => return None,
-            }
-        }
-        let takes = blocks.first()?.params.len();
-        Some(Self {
-            takes,
-            gives,
-            leaves,
-        })
-    }
+/// What the function does on those ways that are understood.
+pub(crate) fn guess(blocks: &[Block]) -> Option<Signature> {
+    let is_known = |block: &&Block| !matches!(block.exit, Exit::Unknown { .. } | Exit::Run { .. });
+    let known: Vec<Block> = blocks.iter().filter(is_known).cloned().collect();
+    let takes = blocks.first()?.params.len();
+    let guess = Signature::find(&known).filter(|guess| guess.gives.is_some())?;
+    Some(Signature { takes, ..guess })
 }
 
 /// `setcp 0`, which opens the code of nearly every contract and changes

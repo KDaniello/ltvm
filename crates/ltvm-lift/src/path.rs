@@ -3,7 +3,7 @@
 
 use alloc::{collections::BTreeSet, vec, vec::Vec};
 
-use ltvm::{Block, BlockId, Exit, Immediate, Inst, Reason, Target, Value};
+use ltvm::{Below, Block, BlockId, Exit, Immediate, Inst, Reason, Target, Value};
 use ltvm_asm::{
     BodyId, Command, Effect, End, Int, Op, Operand, Register, When, arithmetic, cell, control,
     tuple,
@@ -12,7 +12,7 @@ use ltvm_asm::{
 use crate::{
     contract::{Contract, Halt},
     conts::{C0, ContId, Kind, Turn},
-    draft::{Below, Draft, Reach, State},
+    sketch::{Reach, Sketch, State},
     stack::{Slot, Stack},
 };
 
@@ -22,7 +22,7 @@ const CONSTANTS_NEAR: usize = 4;
 
 pub(crate) struct Path<'p, 'a> {
     pub(crate) contract: &'p mut Contract<'a>,
-    pub(crate) draft: &'p mut Draft,
+    pub(crate) sketch: &'p mut Sketch,
     pub(crate) state: State,
     insts: Vec<Inst>,
     /// The stack before what is being lifted now.
@@ -39,14 +39,18 @@ pub(crate) struct Path<'p, 'a> {
 }
 
 impl<'p, 'a> Path<'p, 'a> {
-    pub(crate) fn new(contract: &'p mut Contract<'a>, draft: &'p mut Draft, state: State) -> Self {
+    pub(crate) fn new(
+        contract: &'p mut Contract<'a>,
+        sketch: &'p mut Sketch,
+        state: State,
+    ) -> Self {
         Self {
             next: state.at,
             before: state.stack.clone(),
             insts_before: 0,
             lost: BTreeSet::new(),
             contract,
-            draft,
+            sketch,
             state,
             insts: Vec::new(),
             constants: Vec::new(),
@@ -83,7 +87,7 @@ impl<'p, 'a> Path<'p, 'a> {
                 *code = self.contract.conts.plain(Kind::Unknown);
             }
         }
-        let thrown = [self.draft.new_value(), self.draft.new_value()];
+        let thrown = [self.sketch.new_value(), self.sketch.new_value()];
         state.below = Below::Nothing;
         state.stack = Stack::new(thrown.map(Slot::Value).to_vec());
         let mut target = self.target(state, c2);
@@ -93,7 +97,7 @@ impl<'p, 'a> Path<'p, 'a> {
 
     /// Notes which registers with code are not as the function found them.
     fn note_changes(&mut self) {
-        let Some(start) = self.draft.state(BlockId(0)) else {
+        let Some(start) = self.sketch.state(BlockId(0)) else {
             return;
         };
         let pairs = start.registers.0.into_iter().zip(self.state.registers.0);
@@ -102,7 +106,7 @@ impl<'p, 'a> Path<'p, 'a> {
             .skip(1)
             .filter(|(_, (old, new))| old != new);
         let changed: Vec<usize> = changed.map(|(register, _)| register).collect();
-        self.draft.changed.extend(changed);
+        self.sketch.changed.extend(changed);
     }
 
     fn follow(&mut self) -> Result<Exit, Halt> {
@@ -141,8 +145,8 @@ impl<'p, 'a> Path<'p, 'a> {
     }
 
     fn leave(&mut self) -> Result<Exit, Halt> {
-        let start = self.draft.state(BlockId(0));
-        self.draft.leaks |= start.is_some_and(|start| {
+        let start = self.sketch.state(BlockId(0));
+        self.sketch.leaks |= start.is_some_and(|start| {
             let [_, start @ ..] = start.registers.0;
             let [_, now @ ..] = self.state.registers.0;
             start != now
@@ -303,7 +307,7 @@ impl<'p, 'a> Path<'p, 'a> {
     }
 
     pub(crate) fn give(&mut self, mut inst: Inst, gives: usize) {
-        inst.results = (0..gives).map(|_| self.draft.new_value()).collect();
+        inst.results = (0..gives).map(|_| self.sketch.new_value()).collect();
         for value in &inst.results {
             self.state.stack.push(Slot::Value(*value));
         }
@@ -342,20 +346,9 @@ impl<'p, 'a> Path<'p, 'a> {
             Slot::Value(value) => value,
             Slot::Null | Slot::Code(_) | Slot::Methods => return None,
         };
-        let pushes = [
-            arithmetic::PUSHINT_4,
-            arithmetic::PUSHINT_8,
-            arithmetic::PUSHINT_16,
-            arithmetic::PUSHINT_LONG,
-        ];
         let mut last = self.insts.iter().enumerate().rev().take(CONSTANTS_NEAR);
         let (place, inst) = last.find(|(_, inst)| inst.results == [value])?;
-        match inst.immediates.as_slice() {
-            [Immediate::Number(number)] if pushes.contains(&inst.op) => {
-                Some((number.to_i64()?, Some(place)))
-            }
-            _ => None,
-        }
+        Some((inst.pushed_number()?, Some(place)))
     }
 
     /// The register that the value was read from in this block.
@@ -450,7 +443,7 @@ impl<'p, 'a> Path<'p, 'a> {
     }
 
     pub(crate) fn push(&mut self, op: Op, immediates: Vec<Immediate>) -> Value {
-        let value = self.draft.new_value();
+        let value = self.sketch.new_value();
         self.insts.push(Inst {
             op,
             args: vec![],
@@ -486,7 +479,7 @@ impl<'p, 'a> Path<'p, 'a> {
         match self.state.stack.lacked() {
             0 => Ok(()),
             _ if self.state.below == Below::Nothing => Err(Halt::Stop(Reason::EmptyStack)),
-            _ if self.draft.reach == Reach::Deepest => Err(Halt::Stop(Reason::TooLarge)),
+            _ if self.sketch.reach == Reach::Deepest => Err(Halt::Stop(Reason::TooLarge)),
             lacked => Err(Halt::Lack(lacked)),
         }
     }
@@ -495,7 +488,7 @@ impl<'p, 'a> Path<'p, 'a> {
     fn outcome(&mut self, gives: u8, flag: i64) -> Target {
         let mut state = self.state.clone();
         for _ in 0..gives {
-            state.stack.push(Slot::Value(self.draft.new_value()));
+            state.stack.push(Slot::Value(self.sketch.new_value()));
         }
         state.stack.push(Slot::Number(flag));
         let mut target = self.target(state, self.next);
@@ -543,7 +536,7 @@ impl<'p, 'a> Path<'p, 'a> {
 
     pub(crate) fn target(&mut self, mut state: State, code: ContId) -> Target {
         state.enter(&mut self.contract.conts, code);
-        self.draft.target(state)
+        self.sketch.target(state)
     }
 
     pub(crate) fn jump(&mut self, code: ContId) -> Exit {

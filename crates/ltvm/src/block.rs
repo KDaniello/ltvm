@@ -185,6 +185,15 @@ pub enum Made {
 impl Block {
     /// Every way out of the block, that of an error last.
     pub fn ways(&self) -> impl Iterator<Item = Way<&Target>> {
+        let handler = self.handler.iter().map(|target| Way {
+            target,
+            made: Made::Last,
+        });
+        self.exit_ways().chain(handler)
+    }
+
+    /// The ways that the exit leads, without that of an error.
+    pub(crate) fn exit_ways(&self) -> impl Iterator<Item = Way<&Target>> {
         let exits = match &self.exit {
             Exit::Jump(target)
             | Exit::Method {
@@ -203,8 +212,7 @@ impl Block {
             | Exit::Run { .. }
             | Exit::Unknown { .. } => [None, None],
         };
-        let handler = self.handler.as_ref().map(|target| (target, Made::Last));
-        let ways = exits.into_iter().flatten().chain(handler);
+        let ways = exits.into_iter().flatten();
         ways.map(|(target, made)| Way { target, made })
     }
 

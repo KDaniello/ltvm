@@ -13,7 +13,7 @@
 //! ```
 //!
 //! What is kept has a name like any other value, and lies in
-//! [`State::kept`](crate::draft::State::kept). The code only knows its place
+//! [`State::kept`](crate::sketch::State::kept). The code only knows its place
 //! there.
 //!
 //! The machine does this in [`contops.cpp`] and in [`vm.cpp`].
@@ -23,13 +23,12 @@
 
 use alloc::{collections::BTreeMap, vec, vec::Vec};
 
-use ltvm::{Exit, FunctionId, Immediate, Inst, Reason};
+use ltvm::{Below, Exit, FunctionId, Immediate, Inst, Reason};
 use ltvm_asm::{Amount, Change, Command, Counts, Joint, Move, Op, Operand, Register, control};
 
 use crate::{
     contract::Halt,
     conts::{C0, C1, Cont, ContId, Kind},
-    draft::Below,
     path::Path,
     stack::{Slot, Stack},
     steer::{UNKNOWN_JUMP, register_of},

@@ -17,6 +17,7 @@ use alloc::{
 use crate::{
     bits::Bits,
     error::Error,
+    hash::{Hash, find_hashes},
     kind::Kind,
     tree::{Cell, CellId, Tree},
 };
@@ -57,6 +58,13 @@ impl Cells {
     #[must_use]
     pub fn all(&self) -> &[Cell] {
         &self.list
+    }
+
+    /// The hash of every cell. Those with a part of the tree cut out below them
+    /// have several, and are left out.
+    #[must_use]
+    pub fn hashes(&self) -> BTreeMap<CellId, Hash> {
+        find_hashes(self)
     }
 }
 

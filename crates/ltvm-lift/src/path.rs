@@ -12,6 +12,7 @@ use ltvm_asm::{
 use crate::{
     contract::{Contract, Halt},
     conts::{C0, ContId, Kind, Turn},
+    leg::Passed,
     sketch::{Reach, Sketch, State},
     stack::{Slot, Stack},
 };
@@ -25,6 +26,8 @@ pub(crate) struct Path<'p, 'a> {
     pub(crate) sketch: &'p mut Sketch,
     pub(crate) state: State,
     insts: Vec<Inst>,
+    /// The commands that the block has gone past.
+    commands: Vec<Passed>,
     /// The stack before what is being lifted now.
     before: Stack,
     /// How many instructions there were then.
@@ -53,11 +56,12 @@ impl<'p, 'a> Path<'p, 'a> {
             sketch,
             state,
             insts: Vec::new(),
+            commands: Vec::new(),
             constants: Vec::new(),
         }
     }
 
-    pub(crate) fn block(mut self) -> Result<Block, Halt> {
+    pub(crate) fn block(mut self) -> Result<(Block, Vec<Passed>), Halt> {
         let params = self.state.values().iter().map(|value| **value).collect();
         let start = self.state.clone();
         self.note_changes();
@@ -67,12 +71,13 @@ impl<'p, 'a> Path<'p, 'a> {
             Err(halt) => return Err(halt),
         };
         let handler = self.handler(start);
-        Ok(Block {
+        let block = Block {
             params,
             body: self.insts,
             exit,
             handler,
-        })
+        };
+        Ok((block, self.commands))
     }
 
     /// Where an error goes: to `c2`, with the stack emptied and the other
@@ -220,6 +225,11 @@ impl<'p, 'a> Path<'p, 'a> {
             let at = place + 1;
             self.next = self.contract.conts.plain(Kind::Code { body: id, at });
             self.remember();
+            self.commands.push(Passed {
+                body: id,
+                command: place,
+                insts: self.insts.len(),
+            });
             let registers = self.state.registers;
             self.contract.spend(self.state.size())?;
             let done = self.command(command);
@@ -394,6 +404,11 @@ impl<'p, 'a> Path<'p, 'a> {
             held.extend(later.flat_map(|inst| &inst.args));
             if !results.iter().any(|result| held.contains(result)) {
                 self.insts.remove(place);
+                let later = self
+                    .commands
+                    .iter_mut()
+                    .filter(|passed| passed.insts > place);
+                later.for_each(|passed| passed.insts -= 1);
             }
         }
     }

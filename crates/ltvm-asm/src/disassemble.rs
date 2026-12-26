@@ -26,6 +26,7 @@ use crate::{
     layout::{Field, LONG_LENGTH_BITS, Layout, REGISTER_BITS, Run, TEXT_LENGTH_BITS, long_bits},
     op::{Op, WINDOW_BITS},
     operations::{self, dictionary},
+    origin::{Origin, Origins},
 };
 
 /// Far more than a contract has. It stops tables made to be endless.
@@ -125,6 +126,26 @@ impl<'a> Pieces<'a> {
 /// first method table met on the way is the table of the contract.
 #[must_use]
 pub fn disassemble(tree: Tree) -> Code {
+    let (code, _) = read_code(tree);
+    code
+}
+
+/// The same, and where each command lies. The machine names that place in its
+/// log before it runs the command.
+#[must_use]
+pub fn disassemble_with_origins(tree: Tree) -> (Code, Origins) {
+    let (code, starts) = read_code(tree);
+    let hashes = code.cells.hashes();
+    let bodies = starts.into_iter().map(|(cell, starts)| {
+        let origin = |bit| hashes.get(&cell).map(|cell| Origin { cell: *cell, bit });
+        starts.into_iter().map(origin).collect()
+    });
+    let origins = Origins::new(bodies.collect());
+    (code, origins)
+}
+
+/// The code, and for each body its cell and the first bit of every command.
+fn read_code(tree: Tree) -> (Code, Vec<(CellId, Vec<usize>)>) {
     let mut pieces = Pieces {
         tree: &tree,
         list: Vec::new(),
@@ -133,10 +154,12 @@ pub fn disassemble(tree: Tree) -> Code {
     let entry = pieces.add_cell(tree.root());
     let mut found: Option<Table> = None;
     let mut bodies: Vec<Body> = Vec::new();
+    let mut starts = Vec::new();
     // Reading a piece may add new ones, so the list is over only when there
     // are as many bodies as pieces.
     while let Some(piece) = pieces.list.get(bodies.len()).copied() {
-        let body = read_body(&mut pieces, piece);
+        let (body, own_starts) = read_body(&mut pieces, piece);
+        starts.push((piece.place.cell, own_starts));
         if found.is_none() {
             found = find_methods(&mut pieces, &body);
         }
@@ -151,12 +174,13 @@ pub fn disassemble(tree: Tree) -> Code {
         None if is_understood && !bodies.iter().any(jumps_by_table) => Methods::Absent,
         None => Methods::Unknown,
     };
-    Code {
+    let code = Code {
         cells: tree.into_cells(),
         bodies,
         entry,
         methods,
-    }
+    };
+    (code, starts)
 }
 
 /// Whether the code goes to a place found in a dictionary.
@@ -166,13 +190,16 @@ fn jumps_by_table(body: &Body) -> bool {
         .any(|command| TABLE_JUMPS.contains(&command.op))
 }
 
-/// Every command of a piece, until its bits are over or are not understood.
-fn read_body<'a>(pieces: &mut Pieces<'a>, piece: Piece<'a>) -> Body {
+/// Every command of a piece, until its bits are over or are not understood, and
+/// the bits of the cell at which the commands start.
+fn read_body<'a>(pieces: &mut Pieces<'a>, piece: Piece<'a>) -> (Body, Vec<usize>) {
     let Piece { place, mut slice } = piece;
     // An exotic cell holds a hash, not code.
     let is_code = pieces.tree.cell(place.cell).kind() == Kind::Ordinary;
     let mut commands = Vec::new();
-    while is_code && let Some((op, parts)) = decode(&mut slice) {
+    let mut starts = Vec::new();
+    while is_code && let (start, Some((op, parts))) = (slice.bits().start, decode(&mut slice)) {
+        starts.push(start);
         let operands = parts
             .into_iter()
             .map(|part| pieces.finish(place.cell, part))
@@ -186,7 +213,7 @@ fn read_body<'a>(pieces: &mut Pieces<'a>, piece: Piece<'a>) -> Body {
     } else {
         End::Finished
     };
-    Body { commands, end }
+    (Body { commands, end }, starts)
 }
 
 /// Takes one command with its operands. If it is not understood, nothing is

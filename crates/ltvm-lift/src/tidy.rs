@@ -7,7 +7,7 @@
 //! - A block that only one other jumps to is the rest of that one.
 //!
 //! Then the blocks and the values are numbered in the order of the text. No
-//! instruction is taken out or moved.
+//! instruction is taken out or moved. Each leg is told where it is now.
 
 use alloc::{
     collections::{BTreeMap, BTreeSet},
@@ -16,6 +16,8 @@ use alloc::{
 };
 
 use ltvm::{Block, BlockId, Exit, Made, Target, Value, Way};
+
+use crate::leg::{Home, Leg};
 
 /// Real contracts take no more than a few.
 const STEPS_PER_PARAM: usize = 64;
@@ -31,13 +33,13 @@ struct Sources {
     own: BTreeSet<Value>,
 }
 
-pub(crate) fn tidy(mut blocks: Vec<Block>) -> Vec<Block> {
+pub(crate) fn tidy(mut blocks: Vec<Block>, legs: &mut [Leg]) -> Vec<Block> {
     let mut same = find_same(sources(&mut blocks));
     remove_params(&mut blocks, |param| same.contains_key(&param));
     rename(&mut blocks, &mut same);
     drop_unread(&mut blocks);
     skip_empty(&mut blocks);
-    let blocks = join(blocks);
+    let blocks = join(blocks, legs);
     number(blocks)
 }
 
@@ -207,7 +209,7 @@ fn count_ways(blocks: &mut [Block]) -> Vec<usize> {
 
 /// Joins every block with the one that is only reached from its end, and drops
 /// those that are not reached.
-fn join(mut blocks: Vec<Block>) -> Vec<Block> {
+fn join(mut blocks: Vec<Block>, legs: &mut [Leg]) -> Vec<Block> {
     let reached = count_ways(&mut blocks);
     let kept = blocks.into_iter().zip(&reached);
     let mut blocks: Vec<Option<Block>> = kept
@@ -218,6 +220,8 @@ fn join(mut blocks: Vec<Block>) -> Vec<Block> {
         let Some(mut block) = blocks.get_mut(place).and_then(Option::take) else {
             continue;
         };
+        let mut last = place;
+        settle(legs, last, Home::first(BlockId(place)));
         while let Exit::Jump(target) = &block.exit {
             let next = target.block.0;
             let joins = |after: &Block| after.handler == block.handler;
@@ -233,20 +237,35 @@ fn join(mut blocks: Vec<Block>) -> Vec<Block> {
                     .copied()
                     .zip(target.args.iter().copied()),
             );
+            settle(legs, next, Home::after(BlockId(place), block.body.len()));
+            last = next;
             block.body.extend(after.body);
             block.exit = after.exit;
         }
+        keep_exit(legs, last);
         if let Some(own) = blocks.get_mut(place) {
             *own = Some(block);
         }
     }
-    let mut blocks = close_gaps(blocks);
+    let mut blocks = close_gaps(blocks, legs);
     rename(&mut blocks, &mut names);
     blocks
 }
 
+fn settle(legs: &mut [Leg], leg: usize, home: Home) {
+    if let Some(leg) = legs.get_mut(leg) {
+        leg.home = Some(home);
+    }
+}
+
+fn keep_exit(legs: &mut [Leg], leg: usize) {
+    if let Some(leg) = legs.get_mut(leg) {
+        leg.has_exit = true;
+    }
+}
+
 /// Moves the blocks that are left up to the places of those that are gone.
-fn close_gaps(blocks: Vec<Option<Block>>) -> Vec<Block> {
+fn close_gaps(blocks: Vec<Option<Block>>, legs: &mut [Leg]) -> Vec<Block> {
     let mut places = BTreeMap::new();
     for (place, _) in blocks
         .iter()
@@ -256,9 +275,11 @@ fn close_gaps(blocks: Vec<Option<Block>>) -> Vec<Block> {
         places.insert(BlockId(place), BlockId(places.len()));
     }
     let mut blocks: Vec<Block> = blocks.into_iter().flatten().collect();
-    for way in blocks.iter_mut().flat_map(Block::ways_mut) {
-        let place = places.get(&way.target.block);
-        way.target.block = *place.expect("a block that is reached is kept");
+    let ways = blocks.iter_mut().flat_map(Block::ways_mut);
+    let homes = legs.iter_mut().filter_map(|leg| leg.home.as_mut());
+    let named = ways.map(|way| &mut way.target.block);
+    for block in named.chain(homes.map(|home| &mut home.block)) {
+        *block = *places.get(block).expect("a block that is reached is kept");
     }
     blocks
 }

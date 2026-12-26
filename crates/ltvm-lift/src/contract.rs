@@ -11,6 +11,7 @@ use ltvm_asm::{BodyId, Code, Command, Control, Effect, End, Int, Methods, Operan
 use crate::{
     cells::Cells,
     conts::{ContId, Conts, Kind},
+    leg::Leg,
     stack::Slot,
 };
 
@@ -40,6 +41,8 @@ pub(crate) struct Source {
 
 pub(crate) struct Lifted {
     pub(crate) function: Function,
+    /// Its blocks as they were before they were tidied.
+    pub(crate) legs: Vec<Leg>,
     /// None if it does not always come back with equally many values, and with
     /// the registers as they were.
     pub(crate) signature: Option<Signature>,
@@ -261,25 +264,38 @@ impl<'a> Contract<'a> {
 
     /// Whether the code does nothing but go to a method by its number.
     fn is_dispatcher(&self, id: ContId) -> bool {
+        self.finding_commands(id).is_some()
+    }
+
+    /// The body that goes to a method by its number, and how many of its commands
+    /// do that.
+    fn finding_commands(&self, id: ContId) -> Option<(BodyId, usize)> {
         let cont = self.conts.cont(id);
-        let Kind::Code { body, at: 0 } = cont.kind else {
-            return false;
+        let Kind::Code { body: id, at: 0 } = cont.kind else {
+            return None;
         };
-        let Some(body) = self.code.bodies.get(body.0) else {
-            return false;
-        };
-        let commands = match body.commands.split_first() {
-            Some((first, rest)) if *first == sets_codepage_zero() => rest,
-            Some(_) | None => body.commands.as_slice(),
+        let commands = self.code.bodies.get(id.0)?.commands.as_slice();
+        let (before, commands) = match commands.split_first() {
+            Some((first, rest)) if *first == sets_codepage_zero() => (1, rest),
+            Some(_) | None => (0, commands),
         };
         let [push, find, ..] = commands else {
-            return false;
+            return None;
         };
         let pushes_table = push.operands.first() == Some(&Operand::Methods);
-        cont.saved == [None; 4]
+        let is_dispatcher = cont.saved == [None; 4]
             && pushes_table
             && push.op.effect() == Effect::Control(Control::PushDictionary)
-            && matches!(find.op.effect(), Effect::Control(Control::FindMethod(_)))
+            && matches!(find.op.effect(), Effect::Control(Control::FindMethod(_)));
+        is_dispatcher.then_some((id, before + 2))
+    }
+
+    /// The commands that every call of a method goes through before the method.
+    pub(crate) fn dispatcher(&mut self) -> Vec<(BodyId, usize)> {
+        let known = self.known_dispatcher();
+        let found = self.finding_commands(known);
+        let commands = found.map(|(body, count)| (0..count).map(move |command| (body, command)));
+        commands.into_iter().flatten().collect()
     }
 
     /// None if the function cannot be called: see [`Lifted::signature`].

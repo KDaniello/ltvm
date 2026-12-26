@@ -31,14 +31,16 @@
 //! Nothing here fails. Where the code is not understood, the block ends with
 //! [`Exit::Unknown`](ltvm::Exit::Unknown), and all the other blocks stay.
 
-use alloc::vec::Vec;
+use alloc::{collections::BTreeMap, vec::Vec};
 
 use ltvm::{Below, Block, BlockId, Coverage, Draft, Function, FunctionId, Signature, Value};
-use ltvm_asm::{Code, Methods};
+use ltvm_asm::{BodyId, Code, Methods, Origins};
 
 use crate::{
     contract::{Assumed, Contract, Halt, Lifted, guess},
     conts::{Kind, Registers},
+    leg::Leg,
+    map::Map,
     path::Path,
     sketch::{Reach, Sketch, State},
     stack::{Slot, Stack},
@@ -96,6 +98,21 @@ impl Waiting {
 /// used as a value.
 #[must_use]
 pub fn lift(code: &Code) -> Draft {
+    let (draft, ..) = lift_code(code);
+    draft
+}
+
+/// The same, and what every command has become. The map is only good for this
+/// draft, checked but not changed.
+#[must_use]
+pub fn lift_with_map(code: &Code, origins: &Origins) -> (Draft, Map) {
+    let (draft, functions, dispatcher) = lift_code(code);
+    let map = Map::new(&draft, functions, &dispatcher, origins);
+    (draft, map)
+}
+
+/// The draft, the legs of its functions and the commands that find a method.
+fn lift_code(code: &Code) -> (Draft, Vec<Vec<Leg>>, Vec<(BodyId, usize)>) {
     let coverage = match &code.methods {
         Methods::Absent => Coverage::Full,
         Methods::Found { unread, .. } if unread.is_empty() => Coverage::Full,
@@ -119,12 +136,19 @@ pub fn lift(code: &Code) -> Draft {
         }
         contract.start_again();
     }
+    let dispatcher = contract.dispatcher();
     let lifted = contract.lifted.into_values();
-    Draft {
-        functions: drop_unused(lifted.map(|lifted| lifted.function).collect()),
+    let (functions, legs): (Vec<_>, Vec<_>) =
+        lifted.map(|lifted| (lifted.function, lifted.legs)).unzip();
+    let (functions, kept) = drop_unused(functions);
+    let mut legs: BTreeMap<FunctionId, Vec<Leg>> = (0..).map(FunctionId).zip(legs).collect();
+    let kept = kept.iter().filter_map(|id| legs.remove(id)).collect();
+    let draft = Draft {
+        functions,
         cells: contract.cells.finish(),
         coverage,
-    }
+    };
+    (draft, kept, dispatcher)
 }
 
 /// Lifts a function and, before it, those that it calls.
@@ -183,8 +207,8 @@ fn lift_function(contract: &mut Contract<'_>, id: FunctionId) -> Result<Lifted, 
             sketch.reach = Reach::Deepest;
         }
         match lift_blocks(contract, &mut sketch, id, params) {
-            Ok(blocks) => {
-                let blocks = tidy(blocks);
+            Ok((blocks, mut legs)) => {
+                let blocks = tidy(blocks, &mut legs);
                 let is_kept = |_: &Signature| !sketch.leaks;
                 return Ok(Lifted {
                     signature: Signature::find(&blocks).filter(is_kept),
@@ -193,6 +217,7 @@ fn lift_function(contract: &mut Contract<'_>, id: FunctionId) -> Result<Lifted, 
                         method: source.method,
                         blocks,
                     },
+                    legs,
                     changed: sketch.changed,
                     relies_on: contract.relies_on.clone(),
                 });
@@ -209,14 +234,16 @@ fn lift_blocks(
     sketch: &mut Sketch,
     id: FunctionId,
     params: usize,
-) -> Result<Vec<Block>, Halt> {
+) -> Result<(Vec<Block>, Vec<Leg>), Halt> {
     let state = first_state(contract, id, params);
     sketch.target(state);
-    let mut blocks = Vec::new();
+    let (mut blocks, mut legs) = (Vec::new(), Vec::new());
     while let Some(state) = sketch.state(BlockId(blocks.len())).cloned() {
-        blocks.push(Path::new(contract, sketch, state).block()?);
+        let (block, commands) = Path::new(contract, sketch, state).block()?;
+        legs.push(Leg::new(&block, commands));
+        blocks.push(block);
     }
-    Ok(blocks)
+    Ok((blocks, legs))
 }
 
 fn first_state(contract: &mut Contract<'_>, id: FunctionId, params: usize) -> State {

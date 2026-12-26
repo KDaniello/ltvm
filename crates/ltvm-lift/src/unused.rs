@@ -14,8 +14,8 @@ use ltvm::{Block, Exit, Function, FunctionId, Immediate};
 use crate::lift::ENTRY;
 
 /// Keeps the entry, the methods and all that they lead to, and gives them new
-/// numbers without gaps.
-pub(crate) fn drop_unused(functions: Vec<Function>) -> Vec<Function> {
+/// numbers without gaps. Tells the old numbers of those that are kept.
+pub(crate) fn drop_unused(functions: Vec<Function>) -> (Vec<Function>, Vec<FunctionId>) {
     let is_method = |(_, function): &(usize, &Function)| function.method.is_some();
     let methods = functions.iter().enumerate().filter(is_method);
     let mut left: Vec<FunctionId> = methods.map(|(place, _)| FunctionId(place)).collect();
@@ -29,7 +29,8 @@ pub(crate) fn drop_unused(functions: Vec<Function>) -> Vec<Function> {
         }
     }
     let numbers: BTreeMap<FunctionId, FunctionId> = used
-        .into_iter()
+        .iter()
+        .copied()
         .enumerate()
         .map(|(new, old)| (old, FunctionId(new)))
         .collect();
@@ -43,7 +44,7 @@ pub(crate) fn drop_unused(functions: Vec<Function>) -> Vec<Function> {
         }
         kept.push(function);
     }
-    kept
+    (kept, used.into_iter().collect())
 }
 
 fn leads_to(block: &Block) -> Vec<FunctionId> {

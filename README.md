@@ -8,6 +8,8 @@ also build the IR directly and use LTVM as its backend.
 ```text
 $ ltvm show fixtures/contracts/counter-tolk.boc
 
+...
+
 fn f1 = method 0 {
 b0(v0):
     v1 = inmsg_bounced

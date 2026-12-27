@@ -33,6 +33,8 @@ cargo xtask check          # everything a pull request must pass
 | `cargo xtask test`  | the tests of all crates                                                 |
 | `cargo xtask rings` | dependencies between the crates, third-party dependencies, use of `std` |
 
+GitHub Actions runs `cargo xtask check` for every pull request, on Linux and Windows.
+
 ## Repository layout
 
 | Path                       | Contents                                                       |

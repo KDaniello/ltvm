@@ -1,6 +1,7 @@
 # LTVM
 
-LTVM is an intermediate representation (IR) between TON smart-contract languages and TVM.
+**LTVM** (Low-Level TON Virtual Machine) is an intermediate representation (IR) between TON smart-contract languages
+and TVM.
 
 It lifts TVM bytecode to SSA form, checks it, analyzes it, optimizes it and compiles it back to bytecode. A compiler can
 also build the IR directly and use LTVM as its backend.

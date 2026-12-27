@@ -52,7 +52,8 @@ pub enum Immediate {
 impl Inst {
     /// Whether it throws if the number on top is not zero, or if it is. None if
     /// that is not what it does.
-    pub(crate) fn throws_if(&self) -> Option<bool> {
+    #[must_use]
+    pub fn throws_if(&self) -> Option<bool> {
         if THROWS_IF.contains(&self.op) {
             Some(true)
         } else {
@@ -62,7 +63,8 @@ impl Inst {
 
     /// The function that is called here: by its number, or as code that lies in a
     /// cell of its own.
-    pub(crate) fn called(&self) -> Option<FunctionId> {
+    #[must_use]
+    pub fn called(&self) -> Option<FunctionId> {
         let calls =
             self.op.effect() == Effect::Control(Control::CallMethod) || self.op == control::CALLREF;
         match self.immediates.as_slice() {

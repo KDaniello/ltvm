@@ -1,4 +1,5 @@
-//! Which crate may use which. All of them live without `std` and foreign code.
+//! Which crate may use which. All of them live without foreign code, and those that
+//! others build on without `std` too.
 
 use std::{
     fs,
@@ -11,32 +12,59 @@ const CRATES: &[Crate] = &[
     Crate {
         name: "ltvm-cell",
         uses: &[],
+        has_std: false,
     },
     Crate {
         name: "ltvm-asm",
         uses: &["ltvm-cell"],
+        has_std: false,
     },
     Crate {
         name: "ltvm",
         uses: &["ltvm-cell", "ltvm-asm"],
+        has_std: false,
     },
     Crate {
         name: "ltvm-lift",
         uses: &["ltvm", "ltvm-cell", "ltvm-asm"],
+        has_std: false,
     },
     Crate {
         name: "ltvm-emit",
         uses: &["ltvm", "ltvm-cell", "ltvm-asm"],
+        has_std: false,
     },
     Crate {
         name: "ltvm-opt",
         uses: &["ltvm", "ltvm-asm"],
+        has_std: false,
+    },
+    // What a person starts.
+    Crate {
+        name: "ltvm-cli",
+        uses: &[
+            "ltvm",
+            "ltvm-asm",
+            "ltvm-cell",
+            "ltvm-emit",
+            "ltvm-lift",
+            "ltvm-opt",
+        ],
+        has_std: true,
+    },
+    // Only tests may use it, and it reads files.
+    Crate {
+        name: "ltvm-fixtures",
+        uses: &["ltvm", "ltvm-cell", "ltvm-asm", "ltvm-lift"],
+        has_std: true,
     },
 ];
 
 struct Crate {
     name: &'static str,
     uses: &'static [&'static str],
+    /// Whether it may ask the system for anything.
+    has_std: bool,
 }
 
 pub(crate) fn check(root: &Path) -> Result {
@@ -51,7 +79,9 @@ pub(crate) fn check(root: &Path) -> Result {
                 problems.push(format!("{name} -> {dependency}: {reason}"));
             }
         }
-        problems.extend(std_leaks(&root.join("crates").join(&name).join("src"))?);
+        if !row.has_std {
+            problems.extend(std_leaks(&root.join("crates").join(&name).join("src"))?);
+        }
     }
     if problems.is_empty() {
         Ok(())
@@ -164,6 +194,7 @@ mod tests {
         assert!(reason("ltvm-opt", "ltvm").is_none());
         assert!(reason("ltvm-opt", "ltvm-lift").is_some());
         assert!(reason("ltvm", "ltvm-opt").is_some());
+        assert!(reason("ltvm-lift", "ltvm-fixtures").is_some());
     }
 
     #[test]

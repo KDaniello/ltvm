@@ -3,6 +3,7 @@ name = "ltvm-emit"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]
@@ -11,6 +12,7 @@ ltvm-asm.workspace = true
 ltvm-cell.workspace = true
 
 [dev-dependencies]
+ltvm-fixtures.workspace = true
 ltvm-lift.workspace = true
 
 [lints]

@@ -3,7 +3,9 @@
 
 use alloc::{collections::BTreeSet, vec, vec::Vec};
 
-use ltvm::{Below, Block, BlockId, Exit, Immediate, Inst, Reason, Target, Value};
+use ltvm::{
+    Below, Block, BlockId, ErrorCode, Exit, ExitCode, Immediate, Inst, Reason, Target, Value,
+};
 use ltvm_asm::{
     BodyId, Command, Effect, End, Int, Op, Operand, Register, When, arithmetic, cell, control,
     tuple,
@@ -20,6 +22,12 @@ use crate::{
 /// How far from the command the numbers for it are looked for. It needs three
 /// at most.
 const CONSTANTS_NEAR: usize = 4;
+
+/// What the machine throws if a command wants more than there is: `stk_und` in
+/// [`stack.hpp`].
+///
+/// [`stack.hpp`]: https://github.com/ton-blockchain/ton/blob/0488cdb7cd63d23a7b06df1d0ff009195c5f335d/crypto/vm/stack.hpp#L462-L488
+const STACK_UNDERFLOW: ExitCode = ExitCode(2);
 
 pub(crate) struct Path<'p, 'a> {
     pub(crate) contract: &'p mut Contract<'a>,
@@ -200,6 +208,11 @@ impl<'p, 'a> Path<'p, 'a> {
         let (mut id, mut from) = (first, from);
         loop {
             self.contract.spend(1)?;
+            if from == 0
+                && let Some(exit) = self.call_shared(id)?
+            {
+                return Ok(exit);
+            }
             let body = self.contract.code.bodies.get(id.0);
             let body = body.expect("a body id is in its code");
             if let Some(exit) = self.body(id, &body.commands, from)? {
@@ -212,6 +225,50 @@ impl<'p, 'a> Path<'p, 'a> {
                 End::Unknown => return Err(Halt::Stop(Reason::UnknownInstruction)),
             }
         }
+    }
+
+    /// Calls code that is reached from several places, if it can be a function: it goes
+    /// on where `c0` leads, and so does a call. It must always do the same to the stack
+    /// and leave the registers as they were.
+    fn call_shared(&mut self, body: BodyId) -> Result<Option<Exit>, Halt> {
+        let [.., c3] = self.state.registers.0;
+        if c3 != self.contract.assume_dispatcher() {
+            return Ok(None);
+        }
+        let Some(id) = self.contract.called_code(body) else {
+            return Ok(None);
+        };
+        let Some(signature) = self.contract.signature(id)? else {
+            return Ok(None);
+        };
+        // A handler could not tell what an error in there leaves in the registers.
+        let [_, _, c2, _] = self.state.registers.0;
+        let is_handled = self.contract.conts.cont(c2).kind != Kind::Fail;
+        if is_handled && !self.contract.changed_by(id).is_empty() {
+            return Ok(None);
+        }
+        let count = self.state.stack.slots().len();
+        let is_kept = match (signature.leaves, self.state.below) {
+            (Below::Caller, Below::Caller) => true,
+            (Below::Caller, Below::Nothing) => count >= signature.takes,
+            // Of what lies under the values nothing may be left, so there must be none.
+            (Below::Nothing, Below::Nothing) => count == signature.takes,
+            (Below::Nothing, Below::Caller) => false,
+        };
+        if !is_kept {
+            return Ok(None);
+        }
+        self.remember();
+        self.commands.push(Passed {
+            body,
+            command: None,
+            insts: self.insts.len(),
+        });
+        let exit = self.run_method(id, control::CALLREF);
+        self.check_depth()?;
+        let exit = exit?;
+        self.note_changes();
+        Ok(Some(exit.unwrap_or_else(|| self.jump_back(C0))))
     }
 
     /// Gives an exit if the block ends inside the body.
@@ -227,12 +284,17 @@ impl<'p, 'a> Path<'p, 'a> {
             self.remember();
             self.commands.push(Passed {
                 body: id,
-                command: place,
+                command: Some(place),
                 insts: self.insts.len(),
             });
             let registers = self.state.registers;
             self.contract.spend(self.state.size())?;
             let done = self.command(command);
+            if self.is_underflow(command) {
+                self.insts.truncate(self.insts_before);
+                let (code, arg) = (ErrorCode::Known(STACK_UNDERFLOW), None);
+                return Ok(Some(Exit::Throw { code, arg }));
+            }
             self.check_depth()?;
             let exit = done?;
             self.forget_constants();
@@ -249,6 +311,15 @@ impl<'p, 'a> Path<'p, 'a> {
             }
         }
         Ok(None)
+    }
+
+    /// Whether the command that was just lifted is sure to fail because the stack is
+    /// too short, and with which code. One that moves values looks at the depth first,
+    /// and any other finds nothing at all on an empty stack.
+    fn is_underflow(&self, command: &Command) -> bool {
+        let is_short = self.state.stack.lacked() > 0 && self.state.below == Below::Nothing;
+        let moves = matches!(command.op.effect(), Effect::Moves(_));
+        is_short && (moves || self.before.slots().is_empty())
     }
 
     /// If what comes next is not understood, the block ends as it is now.
@@ -442,6 +513,12 @@ impl<'p, 'a> Path<'p, 'a> {
                 (op, vec![Immediate::Number(Int::from(number))])
             }
             Slot::Null => (tuple::PUSHNULL, vec![]),
+            // What finds the methods is not code of the module: it is in `c3`, and
+            // there it is read.
+            Slot::Code(id) if self.finds_methods(id) => {
+                let register = Immediate::Register(Register(3));
+                (control::PUSHCTR, vec![register])
+            }
             Slot::Code(id) => {
                 let cont = self.contract.conts.cont(id);
                 let Kind::Code { body, at: 0 } = cont.kind else {
@@ -456,6 +533,12 @@ impl<'p, 'a> Path<'p, 'a> {
             Slot::Methods => return Err(Halt::Stop(Reason::UnknownJump)),
         };
         Ok(self.push(op, immediates))
+    }
+
+    /// Whether this is what `c3` holds now, and it does nothing but find a method.
+    pub(crate) fn finds_methods(&self, id: ContId) -> bool {
+        let [.., c3] = self.state.registers.0;
+        id == c3 && self.contract.is_dispatcher(id)
     }
 
     pub(crate) fn push(&mut self, op: Op, immediates: Vec<Immediate>) -> Value {
@@ -552,7 +635,21 @@ impl<'p, 'a> Path<'p, 'a> {
 
     pub(crate) fn target(&mut self, mut state: State, code: ContId) -> Target {
         state.enter(&mut self.contract.conts, code);
+        if self.contract.conts.cont(state.at).kind.is_turn() {
+            self.begin_turn(&mut state);
+        }
         self.sketch.target(state)
+    }
+
+    /// Makes values of the numbers and nulls that are known, for a turn of a loop
+    /// begins with others than the one before.
+    pub(crate) fn begin_turn(&mut self, state: &mut State) {
+        for slot in state.constants() {
+            // A number and a null can always be pushed.
+            if let Ok(value) = self.value(*slot) {
+                *slot = Slot::Value(value);
+            }
+        }
     }
 
     pub(crate) fn jump(&mut self, code: ContId) -> Exit {

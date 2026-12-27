@@ -198,6 +198,9 @@ impl Path<'_, '_> {
         };
         self.check_depth()?;
         let count = count.map(|count| self.value(count)).transpose()?;
+        let mut state = self.state.clone();
+        self.begin_turn(&mut state);
+        self.state = state;
         if let Cycle::Again = cycle {
             self.leave_again(body, leaving);
             let turn = self.contract.conts.plain(Kind::Again { body: code });

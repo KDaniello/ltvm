@@ -36,7 +36,7 @@ use alloc::{
     vec::Vec,
 };
 
-use ltvm::{Block, BlockId, Coverage, Draft, Exit, Function, FunctionId, Immediate, Module};
+use ltvm::{Block, BlockId, Coverage, Draft, Exit, Function, FunctionId, Immediate, Inst, Module};
 use ltvm_asm::{
     Body, BodyId, Code, Command, End, Method, Methods, Operand, Register, cell, control,
 };
@@ -118,14 +118,7 @@ fn find_standing(functions: &[Function]) -> Vec<usize> {
 fn called_by_code(function: &Function) -> impl Iterator<Item = FunctionId> {
     let insts = function.blocks.iter().flat_map(|block| &block.body);
     let calls = insts.filter(|inst| inst.op == control::CALLREF);
-    let named = calls.flat_map(|inst| &inst.immediates);
-    named.filter_map(|immediate| match immediate {
-        Immediate::Function(id) => Some(*id),
-        Immediate::Number(_)
-        | Immediate::Register(_)
-        | Immediate::Slice(_)
-        | Immediate::Cell(_) => None,
-    })
+    calls.filter_map(Inst::called)
 }
 
 /// All functions, each after those that it calls by their code. How they are called

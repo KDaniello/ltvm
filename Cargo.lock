@@ -8,6 +8,7 @@ version = "0.0.0"
 dependencies = [
  "ltvm-asm",
  "ltvm-cell",
+ "ltvm-fixtures",
 ]
 
 [[package]]
@@ -22,7 +23,30 @@ name = "ltvm-cell"
 version = "0.0.0"
 
 [[package]]
+name = "ltvm-cli"
+version = "0.0.0"
+dependencies = [
+ "ltvm",
+ "ltvm-asm",
+ "ltvm-cell",
+ "ltvm-emit",
+ "ltvm-lift",
+ "ltvm-opt",
+]
+
+[[package]]
 name = "ltvm-emit"
+version = "0.0.0"
+dependencies = [
+ "ltvm",
+ "ltvm-asm",
+ "ltvm-cell",
+ "ltvm-fixtures",
+ "ltvm-lift",
+]
+
+[[package]]
+name = "ltvm-fixtures"
 version = "0.0.0"
 dependencies = [
  "ltvm",
@@ -48,6 +72,7 @@ dependencies = [
  "ltvm-asm",
  "ltvm-cell",
  "ltvm-emit",
+ "ltvm-fixtures",
  "ltvm-lift",
 ]
 

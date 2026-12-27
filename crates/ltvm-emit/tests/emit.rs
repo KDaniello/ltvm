@@ -97,7 +97,12 @@ fn every_contract_is_written_and_understood_again() {
                 .map(|function| function.method)
                 .collect()
         };
-        assert_eq!(numbers(&again), numbers(&module), "{name}");
+        // Code that is called from several places can be written there instead.
+        let methods = |module: &Draft| {
+            let all = numbers(module).into_iter();
+            all.flatten().collect::<Vec<MethodId>>()
+        };
+        assert_eq!(methods(&again), methods(&module), "{name}");
         let mut blocks = again.functions.iter().flat_map(|function| &function.blocks);
         let is_known = blocks.all(|block| !matches!(block.exit, Exit::Unknown { .. }));
         assert!(is_known, "{name}");
@@ -251,6 +256,87 @@ fn a_handler_is_set_and_put_back() {
     let run = "rotrev, div, swap, popctr c2, inc";
     let expected = format!("pushcont_short {{inc, nip}}, pushctr c0, swap, {set}, {run}");
     assert_eq!(written("92a9049131f2ffa4"), expected);
+}
+
+#[test]
+fn a_handler_in_a_loop_gets_the_values_of_the_turn() {
+    // On the machine it gives 3 and 2 for 5: what the third turn has begun with.
+    let code = remake(&hand(
+        "fn f0 {
+        b0(v0):
+            v9 = pushint_4 0
+            jump b1(v0, v9)
+        b1(v1, v8) catch b3(v1, v8):
+            v2 = dec v1
+            v7 = inc v8
+            v3 = eqint v2, 2
+            throwif_short v3, 9
+            if v2 then b1(v2, v7) else b2()
+        b2():
+            return v2
+        b3(v4, v10, v5, v6):
+            return only v4, v10, v6
+        }",
+    ));
+    let written = text(&code, code.entry);
+    let turn = written.find("pushcont {").expect("the code of a turn");
+    let set = written
+        .find("setcontargs 2 -1")
+        .expect("two values are given");
+    assert!(set > turn && written.ends_with("}, again"), "{written}");
+}
+
+#[test]
+fn a_handler_is_set_once_for_all_that_it_looks_after() {
+    let code = remake(&hand(
+        "fn f0 {
+        b0(v0, v1):
+            jump b1()
+        b1() catch b4():
+            v2 = div v0, v1
+            if v2 then b2() else b3()
+        b2() catch b4():
+            v3 = div v1, v2
+            throwif_short v3, 5
+            jump b3()
+        b3() catch b4():
+            v4 = add v0, v1
+            return v4
+        b4(v5, v6):
+            return only v6
+        }",
+    ));
+    let written = text(&code, code.entry);
+    assert_eq!(written.matches("setcontctr c2").count(), 1, "{written}");
+}
+
+#[test]
+fn a_stack_with_much_that_nobody_needs_is_cleared() {
+    // Each block makes fifteen values that only its other way reads.
+    let blocks: Vec<String> = (0..30)
+        .map(|place| {
+            let made: Vec<String> = (1..16)
+                .map(|own| format!("v{}", place * 16 + own))
+                .collect();
+            let (made, flag) = (made.join(", "), place * 16 + 16);
+            let params = if place == 0 { "v0" } else { "" };
+            format!(
+                "b{}({params}):
+                {made} = untuple v0, 15
+                v{flag} = isnull v0
+                if v{flag} then b{}() else b{}()
+                b{}():
+                return {made}\n",
+                place * 2,
+                place * 2 + 2,
+                place * 2 + 1,
+                place * 2 + 1
+            )
+        })
+        .collect();
+    let blocks = blocks.concat();
+    let draft = hand(&format!("fn f0 {{\n{blocks}b60():\nreturn v0\n}}"));
+    assert_eq!(emitted(&draft).err(), None);
 }
 
 #[test]

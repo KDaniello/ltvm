@@ -2,10 +2,11 @@
 
 use ltvm::{
     BlockId, CallId, Caller, Condition, Data, FunctionId, Input, Inputs, InstId, Module, Place,
-    Spot, Term, Terms, Value, parse,
+    Spot, Term, Terms, Value,
 };
 use ltvm_asm::context;
 use ltvm_cell::Bits;
+use ltvm_fixtures::module;
 
 /// An entry that only looks for a method.
 const ENTRY: &str = "
@@ -21,9 +22,7 @@ const UNKNOWN: &str = "made of unknown";
 
 /// These functions after such an entry, the first of them is `f1`.
 fn contract(functions: &str) -> Module {
-    let text = format!("{ENTRY}{functions}");
-    let draft = parse(&text).unwrap_or_else(|wrong| panic!("{wrong}\n{text}"));
-    draft.verify().unwrap_or_else(|faults| panic!("{faults}"))
+    module(&format!("{ENTRY}{functions}"))
 }
 
 /// A contract with this one method, which a message runs. It gets the balance, the

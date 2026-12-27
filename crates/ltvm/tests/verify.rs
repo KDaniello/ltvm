@@ -6,34 +6,25 @@ use ltvm::{
     Register, Rule, Spot, Target, Value,
 };
 use ltvm_asm::{arithmetic, cell, control, crypto, stack, tuple};
+use ltvm_fixtures::Dice;
 
-/// Numbers that look random. The same start gives the same numbers.
-struct Dice(u64);
-
-impl Dice {
-    fn next(&mut self, sides: usize) -> usize {
-        self.0 = self.0.wrapping_mul(0x5851_F42D_4C95_7F2D).wrapping_add(11);
-        usize::try_from(self.0 >> 33).expect("31 bits are few") % sides
+/// Empty blocks that lead to each other in some way.
+fn some_blocks(dice: &mut Dice) -> Vec<Block> {
+    let count = 1 + dice.next(7);
+    let mut blocks = Vec::new();
+    for _ in 0..count {
+        let [yes, no, caught] = [(); 3].map(|()| to(dice.next(count), &[]));
+        let condition = Value(0);
+        let exit = match dice.next(3) {
+            0 => Exit::Return(vec![]),
+            1 => Exit::Jump(yes),
+            _ => Exit::Branch { condition, yes, no },
+        };
+        let mut block = block(&[], vec![], exit);
+        block.handler = (dice.next(3) == 0).then_some(caught);
+        blocks.push(block);
     }
-
-    /// Empty blocks that lead to each other in some way.
-    fn blocks(&mut self) -> Vec<Block> {
-        let count = 1 + self.next(7);
-        let mut blocks = Vec::new();
-        for _ in 0..count {
-            let [yes, no, caught] = [(); 3].map(|()| to(self.next(count), &[]));
-            let condition = Value(0);
-            let exit = match self.next(3) {
-                0 => Exit::Return(vec![]),
-                1 => Exit::Jump(yes),
-                _ => Exit::Branch { condition, yes, no },
-            };
-            let mut block = block(&[], vec![], exit);
-            block.handler = (self.next(3) == 0).then_some(caught);
-            blocks.push(block);
-        }
-        blocks
-    }
+    blocks
 }
 
 fn values(numbers: &[u32]) -> Vec<Value> {
@@ -633,9 +624,9 @@ f2 b0, exit: no instruction throws 5000";
 /// point and looks whether the block is still reached.
 #[test]
 fn what_every_way_goes_through_is_what_cannot_be_gone_around() {
-    let mut dice = Dice(1);
+    let mut dice = Dice::new(1);
     for _ in 0..2000 {
-        let blocks = dice.blocks();
+        let blocks = some_blocks(&mut dice);
         let flow = Flow::new(&blocks);
         let all = || (0..blocks.len()).map(BlockId);
         for block in all() {

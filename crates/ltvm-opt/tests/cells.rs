@@ -1,17 +1,12 @@
 //! Which cells need not be made, and which have to be.
 
-use ltvm::{Module, parse, print};
+use ltvm::print;
 use ltvm_asm::Version;
+use ltvm_fixtures::module;
 use ltvm_opt::skip_cells;
 
 /// The first version that opens and hashes a builder.
 const KNOWS: Version = Version(12);
-
-/// The module of this text.
-fn module(text: &str) -> Module {
-    let draft = parse(text).unwrap_or_else(|wrong| panic!("{wrong}\n{text}"));
-    draft.verify().unwrap_or_else(|faults| panic!("{faults}"))
-}
 
 /// The same text with the breaks where `print` puts them.
 fn tidy(text: &str) -> String {

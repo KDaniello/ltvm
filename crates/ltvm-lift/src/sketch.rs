@@ -6,6 +6,10 @@
 //! same block, and only the values differ. So a loop closes, and two ways
 //! that meet go on as one.
 //!
+//! Of the numbers and nulls on the stack nothing is known where a turn of a loop
+//! begins. Else the first turn, which finds others than the next ones, would be a
+//! block of its own, and a loop would have several ways in.
+//!
 //! Every block takes the whole stack as parameters. Most of them turn out to
 //! be needless and are removed in [`tidy`](crate::tidy).
 
@@ -102,6 +106,12 @@ impl State {
         let kept = self.kept.iter_mut().rev().filter_map(Slot::value_mut);
         let slots = self.stack.values();
         kept.chain(slots).collect()
+    }
+
+    /// Every place that is known to hold a number or a null.
+    pub(crate) fn constants(&mut self) -> impl Iterator<Item = &mut Slot> {
+        let slots = self.kept.iter_mut().chain(self.stack.slots_mut());
+        slots.filter(|slot| matches!(slot, Slot::Number(_) | Slot::Null))
     }
 
     fn shape(&self) -> Shape {

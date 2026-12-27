@@ -114,6 +114,14 @@ pub(crate) struct Conts {
 }
 
 impl Kind {
+    /// Whether it is run between two turns of a loop.
+    pub(crate) fn is_turn(self) -> bool {
+        matches!(
+            self,
+            Self::Repeat { .. } | Self::Until { .. } | Self::While { .. } | Self::Again { .. }
+        )
+    }
+
     fn leads_to(self) -> [Option<ContId>; 3] {
         match self {
             Self::Return | Self::ReturnAlt | Self::Fail | Self::Unknown | Self::Code { .. } => {

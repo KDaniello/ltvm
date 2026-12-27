@@ -28,6 +28,18 @@
 //! if it got none, and each time it takes more than there is, again with so
 //! many more.
 //!
+//! The same code can be reached from many places, for equal cells are one cell. It is
+//! lifted once and is a function, and wherever the machine comes to it, that is a
+//! call:
+//!
+//! ```text
+//! callref C, mul, ifref C         v2 = callref v1, f5
+//!                                 v3 = mul v0, v2
+//! ```
+//!
+//! Code that cannot be called stands in each of the places: if it does not always
+//! leave equally many values, or leaves other registers than it has found.
+//!
 //! Nothing here fails. Where the code is not understood, the block ends with
 //! [`Exit::Unknown`](ltvm::Exit::Unknown), and all the other blocks stay.
 
@@ -65,7 +77,7 @@ struct Waiting {
 }
 
 impl Waiting {
-    fn new(contract: &Contract<'_>, id: FunctionId) -> Self {
+    fn new(contract: &mut Contract<'_>, id: FunctionId) -> Self {
         Self {
             id,
             called: contract.called_by(id),
@@ -94,8 +106,8 @@ impl Waiting {
 }
 
 /// Names the values of every function: first the code that every run starts
-/// with, then the methods in the order of the table, then code that is only
-/// used as a value.
+/// with, then the methods in the order of the table, then code that is reached from
+/// several places or is only used as a value.
 #[must_use]
 pub fn lift(code: &Code) -> Draft {
     let (draft, ..) = lift_code(code);
@@ -199,7 +211,7 @@ fn lift_with_called(contract: &mut Contract<'_>, id: FunctionId) {
 /// Gives the function that must be lifted before this one, if there is one.
 fn lift_function(contract: &mut Contract<'_>, id: FunctionId) -> Result<Lifted, FunctionId> {
     let source = contract.source(id);
-    contract.start_function();
+    contract.start_function(id);
     let mut params = 0;
     loop {
         let mut sketch = Sketch::default();
@@ -251,7 +263,7 @@ fn first_state(contract: &mut Contract<'_>, id: FunctionId, params: usize) -> St
     let c3 = if id == ENTRY {
         // The machine puts the whole contract there before it starts.
         source.at
-    } else if source.method.is_some() {
+    } else if source.knows_methods {
         contract.assume_dispatcher()
     } else {
         contract.conts.plain(Kind::Unknown)

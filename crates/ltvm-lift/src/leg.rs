@@ -36,11 +36,12 @@ pub(crate) struct Leg {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct LegId(pub(crate) usize);
 
-/// A command that was gone past.
+/// A command that was gone past, or code that was come to and is called.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Passed {
     pub(crate) body: BodyId,
-    pub(crate) command: usize,
+    /// None for such code: the machine tells no command of it.
+    pub(crate) command: Option<usize>,
     /// How many instructions the leg had before it.
     pub(crate) insts: usize,
 }

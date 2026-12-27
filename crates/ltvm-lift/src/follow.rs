@@ -25,11 +25,11 @@ use alloc::{
     vec::Vec,
 };
 
-use ltvm::{Exit, FunctionId, Immediate, Inst, Module, Reason, Value};
-use ltvm_asm::{Control, Effect, Op, Origin, Type, control, tuple};
+use ltvm::{Exit, FunctionId, Inst, Module, Reason, Value};
+use ltvm_asm::{Effect, Origin, Type, control, tuple};
 
 use crate::{
-    leg::{Leg, LegId},
+    leg::{Leg, LegId, Passed},
     map::Map,
     route::{Route, RouteEnd, Visit, What, block_of, visits},
 };
@@ -39,22 +39,6 @@ const CURSORS_MAX: usize = 64;
 /// How far before an instruction the numbers and nulls for it are looked for.
 /// They are pushed right before it.
 const CONSTANTS_NEAR: usize = 8;
-
-/// These throw by the number on top: if it is not zero, or if it is.
-const THROWS_IF: [Op; 5] = [
-    control::THROWIF_SHORT,
-    control::THROWIF,
-    control::THROWARGIF,
-    control::THROWANYIF,
-    control::THROWARGANYIF,
-];
-const THROWS_IF_NOT: [Op; 5] = [
-    control::THROWIFNOT_SHORT,
-    control::THROWIFNOT,
-    control::THROWARGIFNOT,
-    control::THROWANYIFNOT,
-    control::THROWARGANYIFNOT,
-];
 
 /// What the machine tells of a run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -225,6 +209,7 @@ impl<'a> Follower<'a> {
                     }
                     let commands = self.leg(point).map(|leg| &leg.commands);
                     match commands.and_then(|commands| commands.get(point.commands)) {
+                        Some(Passed { command: None, .. }) => left.push(self.pass(cursor, point)),
                         Some(passed) if self.map.origin(passed) == Some(origin) => {
                             next.push(self.pass(cursor, point));
                         }
@@ -241,9 +226,17 @@ impl<'a> Follower<'a> {
     fn pass(&mut self, cursor: Cursor, point: Point) -> Cursor {
         let commands = point.commands + 1;
         let point = Point { commands, ..point };
-        let Some(method) = self.last_insts(point).iter().find_map(callee_of) else {
+        let mut calls = self.last_insts(point).iter();
+        let call = calls.find_map(|inst| Some((inst.op, inst.called()?)));
+        let Some((op, method)) = call else {
             let at = At::Leg(point);
             return Cursor { at, ..cursor };
+        };
+        // Code that a command refers to is not looked for by its number.
+        let commands = if op == control::CALLREF {
+            self.map.dispatcher().len()
+        } else {
+            0
         };
         let frame = Frame {
             point,
@@ -251,7 +244,7 @@ impl<'a> Follower<'a> {
             caller: cursor.caller,
         };
         let at = At::Dispatcher {
-            commands: 0,
+            commands,
             method: Some(method),
         };
         let caller = Some(self.frame(frame));
@@ -709,8 +702,7 @@ fn outcome_of(inst: &Inst, body: &[Inst]) -> Outcome {
         let mut near = body.iter().rev().take(CONSTANTS_NEAR);
         near.find(|inst| inst.results == [value])
     };
-    let throws_if = THROWS_IF.contains(&inst.op);
-    if throws_if || THROWS_IF_NOT.contains(&inst.op) {
+    if let Some(throws_if) = inst.throws_if() {
         let flag = inst.args.last().and_then(|flag| near(*flag));
         return match flag.and_then(Inst::pushed_number) {
             None => Outcome::CanThrow,
@@ -729,12 +721,5 @@ fn outcome_of(inst: &Inst, body: &[Inst]) -> Outcome {
         Outcome::Fails
     } else {
         Outcome::GoesOn
-    }
-}
-
-fn callee_of(inst: &Inst) -> Option<FunctionId> {
-    match (inst.op.effect(), inst.immediates.as_slice()) {
-        (Effect::Control(Control::CallMethod), [Immediate::Function(id)]) => Some(*id),
-        (_, _) => None,
     }
 }

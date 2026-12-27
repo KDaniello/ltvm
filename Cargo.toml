@@ -6,6 +6,7 @@ members = ["crates/*", "xtask"]
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.98"
+license = "MIT OR Apache-2.0"
 publish = false
 
 [workspace.dependencies]
@@ -14,6 +15,8 @@ ltvm-asm = { path = "crates/ltvm-asm" }
 ltvm-cell = { path = "crates/ltvm-cell" }
 ltvm-lift = { path = "crates/ltvm-lift" }
 ltvm-emit = { path = "crates/ltvm-emit" }
+ltvm-fixtures = { path = "crates/ltvm-fixtures" }
+ltvm-opt = { path = "crates/ltvm-opt" }
 
 [workspace.lints.rust]
 rust_2018_idioms = { level = "warn", priority = -1 }

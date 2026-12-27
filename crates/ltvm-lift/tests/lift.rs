@@ -74,7 +74,10 @@ fn every_method_of_a_contract_becomes_a_function_after_the_entry() {
             .iter()
             .map(|function| function.method)
             .collect();
-        assert_eq!(numbers, expected, "{name}");
+        // What follows them is code that several of them share.
+        let (own, shared) = numbers.split_at(expected.len());
+        assert_eq!(own, expected, "{name}");
+        assert!(shared.iter().all(Option::is_none), "{name}");
         assert_eq!(module.coverage, Coverage::Full, "{name}");
     }
 }

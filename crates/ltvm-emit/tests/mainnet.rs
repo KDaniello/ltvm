@@ -4,57 +4,11 @@
 //! that changes, the table must change with it: `no` to `yes` when `lift`
 //! learns something, and never the other way.
 
-use std::{fs, path::PathBuf, thread};
-
 use ltvm_asm::{assemble, disassemble};
 use ltvm_cell::{CellId, Tree, read, write};
 use ltvm_emit::emit;
+use ltvm_fixtures::{Contract, for_each};
 use ltvm_lift::lift;
-
-struct Contract {
-    name: String,
-    /// Whether the whole of it comes back from the IR.
-    is_rebuilt: bool,
-}
-
-fn fixtures() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
-}
-
-fn contracts() -> Vec<Contract> {
-    let table = fs::read_to_string(fixtures().join("mainnet.tsv")).expect("the table is there");
-    let lines = table.lines().skip(1).map(|line| {
-        let mut columns = line.split('\t');
-        let name = columns.next().expect("a name").to_owned();
-        let is_rebuilt = columns.nth(1).expect("yes or no") == "yes";
-        Contract { name, is_rebuilt }
-    });
-    lines.collect()
-}
-
-fn tree(name: &str) -> Tree {
-    let path = fixtures().join("mainnet").join(format!("{name}.boc"));
-    let bytes = fs::read(path).expect("every contract of the table has a file");
-    read(&bytes).unwrap_or_else(|error| panic!("{name}: {error}"))
-}
-
-/// Does the same with every contract, on several threads at once.
-fn for_each(check: fn(&Contract)) {
-    let contracts = contracts();
-    let threads = thread::available_parallelism().map_or(1, usize::from);
-    let share = contracts.len().div_ceil(threads).max(1);
-    // Large contracts stand next to each other, so each thread takes every
-    // n-th one.
-    thread::scope(|scope| {
-        for first in 0..contracts.len().div_ceil(share) {
-            let own = contracts
-                .iter()
-                .skip(first)
-                .step_by(contracts.len().div_ceil(share));
-            scope.spawn(move || own.for_each(check));
-        }
-    });
-}
 
 /// Whether two trees hold the same, in whatever order their cells lie.
 fn is_same(one: &Tree, other: &Tree) -> bool {
@@ -79,22 +33,27 @@ fn is_same(one: &Tree, other: &Tree) -> bool {
 
 #[test]
 fn commands_of_a_contract_are_put_into_the_same_cells() {
-    for_each(|Contract { name, .. }| {
-        let code = disassemble(tree(name));
+    for_each(|Contract { name, tree, .. }| {
+        let code = disassemble(tree.clone());
         // The keys of its table are of a length that is not described.
         if name == "TegroPool" {
             assert!(assemble(&code).is_err(), "{name}");
             return;
         }
         let again = assemble(&code).unwrap_or_else(|error| panic!("{name}: {error}"));
-        assert!(is_same(&again, &tree(name)), "{name}");
+        assert!(is_same(&again, tree), "{name}");
     });
 }
 
 #[test]
 fn a_contract_comes_back_from_the_ir_as_the_table_tells() {
-    for_each(|Contract { name, is_rebuilt }| {
-        let draft = lift(&disassemble(tree(name)));
+    for_each(|contract| {
+        let Contract {
+            name,
+            is_rebuilt,
+            tree,
+        } = contract;
+        let draft = lift(&disassemble(tree.clone()));
         let module = draft.verify();
         let module = module.unwrap_or_else(|rejected| panic!("{name}: {rejected}"));
         match emit(&module) {

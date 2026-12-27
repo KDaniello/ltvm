@@ -28,7 +28,6 @@ mod calls;
 mod cells;
 mod context;
 mod entry;
-mod names;
 mod unused;
 
 pub use calls::call_by_reference;

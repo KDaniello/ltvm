@@ -26,8 +26,6 @@ use ltvm::{
 };
 use ltvm_asm::{arithmetic, control};
 
-use crate::names::names_in;
-
 const FROM_INSIDE: MethodId = MethodId(0);
 const FROM_OUTSIDE: MethodId = MethodId(-1);
 
@@ -96,7 +94,7 @@ impl<'a> Handler<'a> {
 #[must_use]
 pub fn enter_directly(module: Module) -> Draft {
     let mut draft = module.into_draft();
-    let named = draft.functions.iter_mut().flat_map(names_in);
+    let named = draft.functions.iter_mut().flat_map(Function::names_mut);
     let named: Vec<FunctionId> = named.map(|id| *id).collect();
     let functions = draft.functions.iter().enumerate();
     let functions = functions.map(|(place, function)| (FunctionId(place), function));

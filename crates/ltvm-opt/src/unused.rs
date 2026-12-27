@@ -12,10 +12,8 @@ use alloc::{
     vec::Vec,
 };
 
-use ltvm::{Block, BlockId, Draft, Flow, FunctionId, Inst, Made, Module, Op, Value};
+use ltvm::{Block, BlockId, Draft, Flow, Function, FunctionId, Inst, Made, Module, Op, Value};
 use ltvm_asm::{Parts, cell, dictionary};
-
-use crate::names::names_in;
 
 /// Instructions with two results, the place of the one that nobody reads, and what
 /// gives only the other. Both fail for the same values.
@@ -157,7 +155,7 @@ fn drop_functions(draft: &mut Draft) {
         if named.insert(id)
             && let Some(function) = draft.functions.get_mut(id.0)
         {
-            left.extend(names_in(function).into_iter().map(|id| *id));
+            left.extend(function.names_mut().into_iter().map(|id| *id));
         }
     }
     let places: BTreeMap<FunctionId, FunctionId> =
@@ -167,7 +165,7 @@ fn drop_functions(draft: &mut Draft) {
         place += 1;
         places.contains_key(&FunctionId(place - 1))
     });
-    for name in draft.functions.iter_mut().flat_map(names_in) {
+    for name in draft.functions.iter_mut().flat_map(Function::names_mut) {
         if let Some(id) = places.get(name) {
             *name = *id;
         }

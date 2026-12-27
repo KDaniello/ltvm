@@ -1,9 +1,10 @@
 //! Each rule by which a type is found, on the shortest module where it is seen.
 
 use ltvm::{
-    BlockId, Clash, FunctionId, InstId, Module, Place, Spot, Type, Types, Value, parse, print_typed,
+    BlockId, Clash, FunctionId, InstId, Module, Place, Spot, Type, Types, Value, print_typed,
 };
 use ltvm_asm::{Effect, all, context};
+use ltvm_fixtures::module;
 
 /// An entry that only looks for a method.
 const ENTRY: &str = "
@@ -14,11 +15,6 @@ b1():
     throw 11
 }
 ";
-
-fn module(text: &str) -> Module {
-    let draft = parse(text).unwrap_or_else(|wrong| panic!("{wrong}\n{text}"));
-    draft.verify().unwrap_or_else(|faults| panic!("{faults}"))
-}
 
 /// These functions after such an entry, the first of them is `f1`.
 fn contract(functions: &str) -> Module {

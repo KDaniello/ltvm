@@ -270,3 +270,190 @@ fn methods_are_not_called_through_an_entry_that_always_fails() {
         "{text}"
     );
 }
+
+#[test]
+fn code_that_several_commands_call_is_one_function() {
+    // <{ INC }>c CALLREF MUL <{ INC }>c CALLREF
+    let expected = "\
+fn f0 = method 0 {
+b0(v0, v1):
+    v2 = callref v1, f2
+    v3 = mul v0, v2
+    v4 = callref v3, f2
+    return v4
+}
+
+fn f1 {
+b0(v0):
+    v1 = inc v0
+    return v1
+}
+";
+    let contract =
+        "b5ee9c7241010301001a000114ff00f4a413f4bcf2c80b01020cd3db3ca8db3c02020002a44320bc12";
+    assert_eq!(methods(contract), expected);
+    // Of one that is called once nothing is seen: <{ INC }>c CALLREF DEC
+    let expected = "\
+fn f0 = method 0 {
+b0(v0):
+    v1 = inc v0
+    v2 = dec v1
+    return v2
+}
+";
+    let contract = "b5ee9c72410103010017000114ff00f4a413f4bcf2c80b010108d3db3ca5020002a4085a4cd6";
+    assert_eq!(methods(contract), expected);
+}
+
+#[test]
+fn shared_code_finds_the_methods_like_the_one_that_calls_it() {
+    // main: <{ b CALLDICT DEC }>c CALLREF, twice     b: NEGATE
+    let expected = "\
+fn f0 = method 0 {
+b0(v0):
+    v1 = callref v0, f3
+    v2 = callref v1, f3
+    return v2
+}
+
+fn f1 = method 1 {
+b0(v0):
+    v1 = negate v0
+    return v1
+}
+
+fn f2 {
+b0(v0):
+    v1 = calldict v0, f2
+    v2 = dec v1
+    return v2
+}
+";
+    let contract = "b5ee9c72410105010024000114ff00f4a413f4bcf2c80b010202d20203020936cf36cf200404000328e00006f001a5fc62b4c8";
+    assert_eq!(methods(contract), expected);
+}
+
+#[test]
+fn shared_code_can_call_shared_code() {
+    // <{ INC <{ INC }>c CALLREF }>c CALLREF, twice, and then <{ INC }>c CALLREF
+    let text = methods(
+        "b5ee9c72410104010022000114ff00f4a413f4bcf2c80b01030ed3db3cdb3cdb3c0202030106a4db3c030002a4d71d6ece",
+    );
+    assert!(
+        text.contains("v1 = callref v0, f2\n    v2 = callref v1, f2\n    v3 = callref v2, f3"),
+        "{text}"
+    );
+    assert!(
+        text.contains("v1 = inc v0\n    v2 = callref v1, f3"),
+        "{text}"
+    );
+}
+
+#[test]
+fn shared_code_that_cannot_be_a_function_stands_where_it_is_called() {
+    for (what, contract) in [
+        // <{ IF:<{ 1 INT }> }>c CALLREF leaves one value more or not.
+        (
+            "a number of values that varies",
+            "b5ee9c7241010301001b000114ff00f4a413f4bcf2c80b01020ad3db3cdb3c020200069171de8e92cffd",
+        ),
+        // <{ INC }>CONT <{ EXECUTE }>c CALLREF <{ DEC }>CONT <{ EXECUTE }>c CALLREF
+        (
+            "code that is given to it",
+            "b5ee9c7241010301001d000114ff00f4a413f4bcf2c80b010212d391a4db3c91a5db3c02020002d86a84e59a",
+        ),
+        // <{ <{ DIV }>CONT <{ 2DROP 0 INT }>CONT TRY }>c CALLREF, twice
+        (
+            "an error may empty the whole stack",
+            "b5ee9c72410103010020000114ff00f4a413f4bcf2c80b01020ad3db3cdb3c0202001092a904925b70f2ff8c4012ec",
+        ),
+        // <{ SAMEALT }>c CALLREF INC <{ SAMEALT }>c CALLREF RETALT
+        (
+            "the other return is changed",
+            "b5ee9c7241010301001d000114ff00f4a413f4bcf2c80b010210d3db3ca4db3cdb3102020004edfa1ac336b4",
+        ),
+    ] {
+        let module = module(contract);
+        assert_eq!(module.functions.len(), 2, "{what}: {}", print(&module));
+    }
+}
+
+#[test]
+fn shared_code_is_called_wherever_the_machine_comes_to_it() {
+    for (what, contract, calls) in [
+        // <{ INC }>c IFREF <{ INC }>c CALLREF
+        (
+            "by a fork",
+            "b5ee9c72410103010019000114ff00f4a413f4bcf2c80b01020ad3e300db3c02020002a478eba7b2",
+            2,
+        ),
+        // <{ INC }>c PUSHREFCONT REPEAT <{ INC }>c CALLREF
+        (
+            "as a turn of a loop",
+            "b5ee9c72410103010019000114ff00f4a413f4bcf2c80b01020ad38ae4db3c02020002a4366b23c7",
+            2,
+        ),
+        // Two cells, INC and DEC, and each goes on with the cell of another INC.
+        (
+            "at the end of a cell",
+            "b5ee9c72410105010021000114ff00f4a413f4bcf2c80b01020ad3db3cdb3c02030102a4040102a5040002a422f46423",
+            2,
+        ),
+        // <{ <{ DIV }>CONT <{ 2DROP 0 INT }>CONT TRY }>c PUSHREFCONT 2 1 CALLXARGS, twice
+        (
+            "with a part of the stack",
+            "b5ee9c72410103010022000114ff00f4a413f4bcf2c80b01020ed38ada218ada210202001092a904925b70f2ff24218c2d",
+            2,
+        ),
+    ] {
+        let text = methods(contract);
+        assert_eq!(text.matches("callref").count(), calls, "{what}: {text}");
+        assert_eq!(text.matches("fn f").count(), 2, "{what}: {text}");
+    }
+}
+
+#[test]
+fn shared_code_that_changes_registers_is_not_called_under_a_handler() {
+    // <{ SAMEALTSAVE DUP IFRETALT INC }>c CALLREF, twice
+    let plain = methods(
+        "b5ee9c7241010301001e000114ff00f4a413f4bcf2c80b01020ad3db3cdb3c0202000cedfb20e308a4e7362b21",
+    );
+    assert_eq!(plain.matches("callref").count(), 2, "{plain}");
+    // The same in a TRY: the handler could not tell where c1 leads.
+    let handled = methods(
+        "b5ee9c72410103010024000114ff00f4a413f4bcf2c80b010216d38f04db3cdb3c9131f2ff0202000cedfb20e308a4c574a3f9",
+    );
+    assert!(!handled.contains("callref"), "{handled}");
+    assert!(!handled.contains("unknown"), "{handled}");
+}
+
+#[test]
+fn what_finds_the_methods_is_read_from_its_register() {
+    // c3 PUSH 5 SETGLOB
+    let read = methods("b5ee9c72410102010014000114ff00f4a413f4bcf2c80b01000ad3ed43f8652bfd4c37");
+    assert!(
+        read.contains("v0 = pushctr c3\n    setglob v0, 5"),
+        "{read}"
+    );
+    // c3 PUSH SWAP c3 POP 5 SETGLOB: later it is not there any more.
+    let saved =
+        methods("b5ee9c72410102010017000114ff00f4a413f4bcf2c80b010010d3ed4301ed53f8656a75cecd");
+    let expected = "v1 = pushctr c3\n    popctr v0, c3\n    setglob v1, 5";
+    assert!(saved.contains(expected), "{saved}");
+    for text in [read, saved] {
+        assert_eq!(text.matches("fn f").count(), 1, "{text}");
+    }
+}
+
+#[test]
+fn code_that_is_a_value_may_find_other_methods_than_these() {
+    // main: <{ 1 INT c3 PUSH EXECUTE }>CONT 5 SETGLOB     b, number 1: NEGATE
+    let text = methods(
+        "b5ee9c72410104010020000114ff00f4a413f4bcf2c80b010202d20203000f251c7b50f63e1960000328e06a4e3c7f",
+    );
+    assert!(
+        text.contains("v1 = pushctr c3\n    run v1 with v0"),
+        "{text}"
+    );
+    assert!(!text.contains("calldict"), "{text}");
+}

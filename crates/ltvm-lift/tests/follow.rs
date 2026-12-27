@@ -29,6 +29,12 @@ const CAUGHT: &str = "b5ee9c72410104010027000114ff00f4a413f4bcf2c80b010202d20203
 // DROP <b x{a4} s, b> <s PUSHSLICE BLESS 5 INT SWAP EXECUTE DEC
 const VALUE: &str = "b5ee9c7241010101000c000014308b1a48ed1e7501d8a531051d55";
 
+// main: <{ INC }>c CALLREF MUL <{ INC }>c CALLREF
+const SHARED: &str =
+    "b5ee9c7241010301001a000114ff00f4a413f4bcf2c80b01020cd3db3ca8db3c02020002a44320bc12";
+// main: <{ s CALLREF s CALLREF }>CONT <{ NIP }>CONT TRY DEC     s: DUP 101 THROWIF
+const SHARED_THROWS: &str = "b5ee9c72410103010023000114ff00f4a413f4bcf2c80b010218d38f04db3cdb3c9131f2ffa50202000820f2d0657598b840";
+
 /// A step in the first cell, in another one, or an error.
 enum Told {
     Bit(usize),
@@ -221,6 +227,22 @@ fn a_call_whose_number_was_pushed_before_is_one_instruction() {
     run.extend(find());
     run.extend([In(3, 23), In(2, 72)]);
     assert_eq!(program.route(&run), "f0 b0: 1, f1 b0: 3, f2 b0: 1, whole");
+}
+
+#[test]
+fn shared_code_is_entered_without_a_search_and_left_again() {
+    let program = Program::new(SHARED);
+    let mut run: Vec<Told> = [Bit(0), Bit(16), Bit(40)].into();
+    run.extend([In(1, 8), In(2, 0), In(1, 24), In(1, 32), In(2, 0)]);
+    let expected = "f0 b0: 1, f1 b0: 3, f2 b0: 1, f2 b0: 1, whole";
+    assert_eq!(program.route(&run), expected);
+
+    let program = Program::new(SHARED_THROWS);
+    let mut run: Vec<Told> = [Bit(0), Bit(16), Bit(40)].into();
+    run.extend([In(1, 8), In(1, 56), In(1, 72), In(1, 24)]);
+    run.extend([In(2, 0), In(2, 8), In(1, 64), In(1, 88)]);
+    let route = program.route(&run);
+    assert!(route.ends_with("whole"), "{route}");
 }
 
 #[test]

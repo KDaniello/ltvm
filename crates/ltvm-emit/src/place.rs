@@ -35,7 +35,9 @@ use ltvm::{
     Below, Block, BlockId, ErrorCode, Exit, Function, FunctionId, Immediate, Inst, Made, MethodId,
     Signature, Target, Value,
 };
-use ltvm_asm::{Command, Data, Op, Operand, arithmetic, control, dictionary, stack as moves_of};
+use ltvm_asm::{
+    Command, Data, Op, Operand, arithmetic, control, dictionary, stack as moves_of, tuple,
+};
 
 use crate::{
     command::{
@@ -57,6 +59,9 @@ pub(crate) const KEY_BITS: usize = 19;
 /// How many turns of a loop are reckoned with, and for how many loops in each other.
 const TURNS: usize = 8;
 const LOOPS_WEIGHED: usize = 3;
+/// With more values than this on the stack, those that nobody needs are dropped at
+/// once. No command reaches deeper than twice as far.
+const CROWDED: usize = 128;
 /// Of all the ways to a block, so many are asked for the order that suits them.
 const PROPOSALS_MAX: usize = 8;
 
@@ -147,6 +152,12 @@ pub(crate) struct Placer<'a> {
     next_name: u32,
     /// What a `repeat` has left of a count, and so is surely a right one.
     checked: BTreeSet<Value>,
+}
+
+/// What a block is given on one way: its parameters, and the values for them.
+struct Given<'a> {
+    params: &'a [Value],
+    args: &'a [Value],
 }
 
 /// The stack inside one block.
@@ -399,10 +410,10 @@ impl<'a> Placer<'a> {
             steps: Vec::new(),
         };
         let later = self.read_after(id, block)?;
-        let mut reads: BTreeMap<Value, usize> = BTreeMap::new();
-        for value in block.body.iter().flat_map(|inst| &inst.args) {
-            *reads.entry(*value).or_default() += 1;
-        }
+        let mut reads = count_reads(block);
+        self.clear(&mut path, |value| {
+            later.contains(value) || reads.contains_key(value)
+        })?;
         let mut late = Late::default();
         for inst in &block.body {
             if late.take_in(inst) {
@@ -428,6 +439,17 @@ impl<'a> Placer<'a> {
         let leave = self.leave(&mut path, &block.exit)?;
         let steps = path.steps;
         Ok(Placed { steps, leave })
+    }
+
+    /// Drops all that is not needed, wherever it lies, if there is too much of it.
+    fn clear(&self, path: &mut Path, is_needed: impl Fn(&Value) -> bool) -> Result<(), Error> {
+        if path.stack.slots.len() <= CROWDED {
+            return Ok(());
+        }
+        let slots = path.stack.slots.iter().copied();
+        let needed: Vec<Value> = slots.filter(is_needed).collect();
+        let settled = path.stack.settled(&needed);
+        self.arrange(path, &settled)
     }
 
     /// What is read after the last instruction of a block.
@@ -841,9 +863,9 @@ impl<'a> Placer<'a> {
         let ended = self.natives.ended_by(path.block).map(|(first, _)| first);
         let mut left_loops = from_loops.iter().filter(|first| !to_loops.contains(first));
         let left_loop = left_loops.find(|first| Some(**first) != ended);
-        let left_handler = from_handlers
-            .iter()
-            .find(|target| !to_handlers.contains(target));
+        let pairs = from_handlers.iter().zip(&to_handlers);
+        let kept = pairs.take_while(|(own, other)| own == other).count();
+        let left_handler = from_handlers.get(kept);
         self.put_back(&mut way, left_loop.copied(), left_handler, is_needed)?;
 
         for first in to_loops.iter().filter(|first| !from_loops.contains(first)) {
@@ -852,11 +874,13 @@ impl<'a> Placer<'a> {
                 way.stack.slots.push(old_c0);
             }
         }
-        for handler in to_handlers
-            .iter()
-            .filter(|target| !from_handlers.contains(target))
-        {
-            self.set_handler(&mut way, handler, &around)?;
+        // The handler is told in the names of the block, and is set before it.
+        let names = Given {
+            params: &self.block(to).params,
+            args: &args,
+        };
+        for handler in to_handlers.iter().skip(kept) {
+            self.set_handler(&mut way, handler, &around, &names)?;
         }
         self.meet(&mut way, to, &args)?;
         let steps = way.steps;
@@ -883,9 +907,11 @@ impl<'a> Placer<'a> {
         way: &mut Path,
         handler: &Target,
         around: &[BlockId],
+        names: &Given<'_>,
     ) -> Result<(), Error> {
         let live: Vec<Value> = self.live.before(handler.block).into_iter().collect();
-        let taken: Vec<Value> = live.iter().chain(&handler.args).copied().collect();
+        let taken = live.iter().chain(&handler.args);
+        let taken: Vec<Value> = taken.map(|value| names.outside(*value)).collect();
         self.bring(way, &taken, |_| true)?;
         let base = way.stack.slots.len() - taken.len();
         way.steps.push(Step::Push(Code::Block(handler.block)));
@@ -940,12 +966,10 @@ impl<'a> Placer<'a> {
         self.note(way, to, args);
         if let Some(layout) = self.layouts.get(&to) {
             let seen = self.names_on(to, way.block, layout);
-            let wanted = self.wanted_at(to, &seen, args);
-            return self.arrange(way, &wanted);
+            return self.meet_at(way, to, &seen, args);
         }
         if let Some(wish) = self.wishes.get(&to) {
-            let wanted = self.wanted_at(to, wish, args);
-            self.arrange(way, &wanted)?;
+            self.meet_at(way, to, wish, args)?;
             self.layouts.insert(to, wish.clone());
             return Ok(());
         }
@@ -964,6 +988,27 @@ impl<'a> Placer<'a> {
         self.arrange(way, &wanted)?;
         self.layouts.insert(to, names);
         Ok(())
+    }
+
+    /// Leaves the stack so. A value that nobody needs may be asked for where it is
+    /// gone already, and then anything will do.
+    fn meet_at(
+        &self,
+        way: &mut Path,
+        to: BlockId,
+        names: &[Value],
+        args: &[Value],
+    ) -> Result<(), Error> {
+        let live = self.live.before(to);
+        let wanted = self.wanted_at(to, names, args);
+        for (name, value) in names.iter().zip(&wanted) {
+            let is_useless = !live.contains(name) && !self.block(to).params.contains(name);
+            if is_useless && !way.stack.slots.contains(value) {
+                way.steps.push(plain(tuple::PUSHNULL));
+                way.stack.slots.push(*value);
+            }
+        }
+        self.arrange(way, &wanted)
     }
 
     /// Remembers how the stack comes to a block where ways meet.
@@ -1106,6 +1151,15 @@ impl Placed {
     }
 }
 
+impl Given<'_> {
+    /// The value that has this name in the block, by its name on the way there.
+    fn outside(&self, value: Value) -> Value {
+        let place = self.params.iter().position(|param| *param == value);
+        let arg = place.and_then(|place| self.args.get(place));
+        arg.copied().unwrap_or(value)
+    }
+}
+
 impl Path {
     /// The same stack for a way of its own.
     fn fork(&self) -> Self {
@@ -1136,6 +1190,15 @@ fn before(steps: impl IntoIterator<Item = Step>, way: Edge) -> Edge {
         steps: steps.into_iter().chain(way.steps).collect(),
         to: way.to,
     }
+}
+
+/// How often the instructions of a block read each value.
+fn count_reads(block: &Block) -> BTreeMap<Value, usize> {
+    let mut reads = BTreeMap::new();
+    for value in block.body.iter().flat_map(|inst| &inst.args) {
+        *reads.entry(*value).or_default() += 1;
+    }
+    reads
 }
 
 /// The first parameters of blocks that get there nothing but what a `repeat` has

@@ -74,20 +74,6 @@ const READERS: [Op; 10] = [
 const EXTRA: usize = 3;
 /// No header is read in more steps.
 const STEPS_MAX: usize = 16;
-/// These ask of their last value only whether it is zero.
-const THROWS: [Op; 10] = [
-    control::THROWIF_SHORT,
-    control::THROWIF,
-    control::THROWARGIF,
-    control::THROWANYIF,
-    control::THROWARGANYIF,
-    control::THROWIFNOT_SHORT,
-    control::THROWIFNOT,
-    control::THROWARGIFNOT,
-    control::THROWANYIFNOT,
-    control::THROWARGANYIFNOT,
-];
-
 /// What a value is to the message.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Part {
@@ -382,7 +368,7 @@ fn find_counted(function: &Function) -> BTreeSet<Value> {
     let mut counted = BTreeSet::new();
     for block in &function.blocks {
         for inst in &block.body {
-            let is_zero_asked = THROWS.contains(&inst.op)
+            let is_zero_asked = inst.throws_if().is_some()
                 || inst.op == arithmetic::EQINT && inst.immediates == [Immediate::from(0)];
             let asked = usize::from(is_zero_asked);
             counted.extend(inst.args.iter().rev().skip(asked));

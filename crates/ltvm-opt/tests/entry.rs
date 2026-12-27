@@ -1,6 +1,7 @@
 //! The way of a message from the entry to its handler.
 
-use ltvm::{Module, parse, print};
+use ltvm::print;
+use ltvm_fixtures::module;
 use ltvm_opt::enter_directly;
 
 const ENTRY: &str = "
@@ -30,12 +31,6 @@ b0():
     return v0
 }
 ";
-
-/// The module of this text.
-fn module(text: &str) -> Module {
-    let draft = parse(text).unwrap_or_else(|wrong| panic!("{wrong}\n{text}"));
-    draft.verify().unwrap_or_else(|faults| panic!("{faults}"))
-}
 
 /// The same text with the breaks where `print` puts them.
 fn tidy(text: &str) -> String {

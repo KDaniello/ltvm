@@ -88,6 +88,10 @@ impl Stack {
         self.slots.splice(place..place, (0..count).map(|_| slot));
     }
 
+    pub(crate) fn slots_mut(&mut self) -> &mut [Slot] {
+        &mut self.slots
+    }
+
     pub(crate) fn lacked(&self) -> usize {
         self.lacked
     }

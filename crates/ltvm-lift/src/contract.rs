@@ -6,7 +6,7 @@ use alloc::{
 };
 
 use ltvm::{Block, Exit, Function, FunctionId, MethodId, Reason, Signature};
-use ltvm_asm::{BodyId, Code, Command, Control, Effect, End, Int, Methods, Operand, context};
+use ltvm_asm::{Body, BodyId, Code, Command, Control, Effect, End, Int, Methods, Operand, context};
 
 use crate::{
     cells::Cells,
@@ -37,6 +37,9 @@ pub(crate) struct Source {
     /// What stands in `c0` as it starts.
     pub(crate) back: ContId,
     pub(crate) method: Option<MethodId>,
+    /// Whether `c3` leads to the methods as it starts. That is not known of code
+    /// that is a value: anyone can run it.
+    pub(crate) knows_methods: bool,
 }
 
 pub(crate) struct Lifted {
@@ -67,7 +70,7 @@ pub(crate) struct Contract<'a> {
     pub(crate) code: &'a Code,
     pub(crate) cells: Cells<'a>,
     pub(crate) conts: Conts,
-    /// The entry, then the methods, then code that became a value.
+    /// The entry, then the methods, then code that is shared or became a value.
     pub(crate) sources: Vec<Source>,
     pub(crate) lifted: BTreeMap<FunctionId, Lifted>,
     /// What is assumed of functions that call themselves, maybe through others,
@@ -77,10 +80,16 @@ pub(crate) struct Contract<'a> {
     pub(crate) relies_on: BTreeSet<FunctionId>,
     numbers: BTreeMap<MethodId, FunctionId>,
     values: BTreeMap<(ContId, ContId), FunctionId>,
+    /// Code that is reached from several places.
+    shared: BTreeSet<BodyId>,
+    /// The functions of such code.
+    called: BTreeMap<BodyId, FunctionId>,
     /// What stands in `c3` where the entry goes to a method.
     dispatcher: Option<ContId>,
     /// What was thought to stand there when the first method was lifted.
     assumed: Option<ContId>,
+    /// The one that is being lifted.
+    current: FunctionId,
     work: usize,
     function_work: usize,
 }
@@ -93,6 +102,7 @@ impl<'a> Contract<'a> {
             at: conts.plain(Kind::Code { body, at: 0 }),
             back,
             method,
+            knows_methods: true,
         };
         let methods = match &code.methods {
             Methods::Found { methods, .. } => methods.as_slice(),
@@ -115,8 +125,11 @@ impl<'a> Contract<'a> {
             assumed_of: BTreeMap::new(),
             relies_on: BTreeSet::new(),
             values: BTreeMap::new(),
+            shared: find_shared(code),
+            called: BTreeMap::new(),
             dispatcher: None,
             assumed: None,
+            current: FunctionId(0),
             work: WORK_MAX,
             function_work: FUNCTION_WORK_MAX,
         }
@@ -136,7 +149,8 @@ impl<'a> Contract<'a> {
         *source.expect("a function has its source")
     }
 
-    pub(crate) fn start_function(&mut self) {
+    pub(crate) fn start_function(&mut self, id: FunctionId) {
+        self.current = id;
         self.function_work = FUNCTION_WORK_MAX;
         self.relies_on.clear();
     }
@@ -149,6 +163,7 @@ impl<'a> Contract<'a> {
         let methods = methods.take_while(|source| source.method.is_some());
         self.sources.truncate(1 + methods.count());
         self.values.clear();
+        self.called.clear();
         self.cells = Cells::new(self.code);
         self.assumed = None;
     }
@@ -166,46 +181,70 @@ impl<'a> Contract<'a> {
         let next = FunctionId(self.sources.len());
         let id = *self.values.entry((at, back)).or_insert(next);
         if id == next {
-            let method = None;
-            self.sources.push(Source { at, back, method });
+            self.sources.push(Source {
+                at,
+                back,
+                method: None,
+                knows_methods: false,
+            });
         }
         id
     }
 
-    /// The methods whose numbers stand in the calls of a function. They are
-    /// lifted before it, for each one that is missing makes it start again.
-    pub(crate) fn called_by(&self, id: FunctionId) -> Vec<FunctionId> {
+    /// The function of code that is reached from several places. None if there is only
+    /// one: then it is a part of the function that it stands in.
+    pub(crate) fn called_code(&mut self, body: BodyId) -> Option<FunctionId> {
+        if !self.shared.contains(&body) || self.called.get(&body) == Some(&self.current) {
+            return None;
+        }
+        let next = FunctionId(self.sources.len());
+        let id = *self.called.entry(body).or_insert(next);
+        if id == next {
+            self.sources.push(Source {
+                at: self.conts.plain(Kind::Code { body, at: 0 }),
+                back: self.conts.plain(Kind::Return),
+                method: None,
+                knows_methods: true,
+            });
+        }
+        Some(id)
+    }
+
+    /// The functions that stand in the calls of this one, by their numbers or by
+    /// their code. They are lifted before it, for each one that is missing makes it
+    /// start again.
+    pub(crate) fn called_by(&mut self, id: FunctionId) -> Vec<FunctionId> {
         let Kind::Code { body, .. } = self.conts.cont(self.source(id).at).kind else {
             return Vec::new();
         };
         let mut left = [body].to_vec();
         let mut seen = BTreeSet::new();
         let mut called = Vec::new();
+        let code = self.code;
         while let Some(id) = left.pop() {
-            let Some(body) = self.code.bodies.get(id.0).filter(|_| seen.insert(id.0)) else {
+            let Some(body) = code.bodies.get(id.0).filter(|_| seen.insert(id)) else {
                 continue;
             };
-            if let End::Next(next) = body.end {
-                left.push(next);
+            for next in leads_to(body) {
+                match self.called_code(next) {
+                    Some(own) => called.push(own),
+                    None => left.push(next),
+                }
             }
-            for command in &body.commands {
-                let calls = matches!(
+            let calls = body.commands.iter().filter(|command| {
+                matches!(
                     command.op.effect(),
                     Effect::Control(
                         Control::CallMethod | Control::JumpMethod | Control::PushMethod
                     )
-                );
-                for operand in &command.operands {
-                    if let Operand::Code(inner) = operand {
-                        left.push(*inner);
-                    }
-                    if let Operand::Number(number) = operand
-                        && calls
-                        && let Some(number) = number.to_i64()
-                        && let Ok(number) = i32::try_from(number)
-                    {
-                        called.extend(self.numbers.get(&MethodId(number)));
-                    }
+                )
+            });
+            for operand in calls.flat_map(|command| &command.operands) {
+                if let Operand::Number(number) = operand
+                    && let Some(number) = number.to_i64()
+                    && let Ok(number) = i32::try_from(number)
+                {
+                    called.extend(self.numbers.get(&MethodId(number)));
                 }
             }
         }
@@ -263,7 +302,7 @@ impl<'a> Contract<'a> {
     }
 
     /// Whether the code does nothing but go to a method by its number.
-    fn is_dispatcher(&self, id: ContId) -> bool {
+    pub(crate) fn is_dispatcher(&self, id: ContId) -> bool {
         self.finding_commands(id).is_some()
     }
 
@@ -315,6 +354,41 @@ impl<'a> Contract<'a> {
         let assumed = || self.assumed_of.get(&id).map(|assumed| &assumed.changed);
         lifted.or_else(assumed).cloned().unwrap_or_default()
     }
+}
+
+/// Code that is reached from more than one place.
+fn find_shared(code: &Code) -> BTreeSet<BodyId> {
+    let methods = match &code.methods {
+        Methods::Found { methods, .. } => methods.as_slice(),
+        Methods::Absent | Methods::Unknown => &[],
+    };
+    let mut seen: BTreeSet<BodyId> = methods.iter().map(|method| method.body).collect();
+    let mut shared = BTreeSet::new();
+    for id in code.bodies.iter().flat_map(leads_to) {
+        if !seen.insert(id) {
+            shared.insert(id);
+        }
+    }
+    shared
+}
+
+/// The code that the commands of a body carry, and what goes on after it.
+fn leads_to(body: &Body) -> impl Iterator<Item = BodyId> {
+    let operands = body.commands.iter().flat_map(|command| &command.operands);
+    let carried = operands.filter_map(|operand| match operand {
+        Operand::Code(id) => Some(*id),
+        Operand::Number(_)
+        | Operand::Stack(_)
+        | Operand::Register(_)
+        | Operand::Slice(_)
+        | Operand::Cell(_)
+        | Operand::Methods => None,
+    });
+    let next = match body.end {
+        End::Next(id) => Some(id),
+        End::Finished | End::Unknown => None,
+    };
+    carried.chain(next)
 }
 
 /// What the function does on those ways that are understood.

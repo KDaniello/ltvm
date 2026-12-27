@@ -280,9 +280,36 @@ fn a_loop_that_eats_the_stack_is_given_up() {
 }
 
 #[test]
-fn taking_from_an_emptied_stack_is_told() {
+fn a_command_that_finds_an_empty_stack_throws_what_the_machine_throws() {
     // <{ 5 THROW }> PUSHCONT <{ DROP DROP DROP }> PUSHCONT TRY
-    assert!(text("92f20593303030f2ff").contains("empty stack"));
+    let dropped = text("92f20593303030f2ff");
+    assert!(dropped.contains("throw 2"), "{dropped}");
+    // <{ 5 THROW }> PUSHCONT <{ 2DROP INC }> PUSHCONT TRY
+    let empty = text("92f205925ba4f2ff");
+    assert!(empty.contains("throw 2"), "{empty}");
+    // <{ 5 THROW }> PUSHCONT <{ DROP ADD }> PUSHCONT TRY: here it takes one value
+    // before it finds nothing, and may not like that one.
+    let short = text("92f2059230a0f2ff");
+    assert!(short.contains("empty stack"), "{short}");
+}
+
+#[test]
+fn a_loop_begins_at_one_block_whatever_is_known_before_a_turn() {
+    for bag in [
+        // A search leaves a value and -1, or a null and 0. Then NIP and
+        // WHILE:<{ DUP ISNULL }>DO<{ DROP 1 INT }>
+        "b5ee9c72410101010015000026c8756d78f44378f40e6fa13192206e923071e89d175fd4",
+        // NEWDICT WHILE:<{ DUP ISNULL }>DO<{ .. }>, and each turn ends with the search.
+        "b5ee9c724101010100160000286d92206e9e3075c8756d78f44378f40e6fa130e84638f8f6",
+    ] {
+        let bytes = (0..bag.len()).step_by(2).map(|at| {
+            let byte = bag.get(at..at + 2).expect("bytes are whole");
+            u8::from_str_radix(byte, 16).expect("two digits make a byte")
+        });
+        let bytes: Vec<u8> = bytes.collect();
+        let text = print(&lift(&disassemble(read(&bytes).expect("the bag is whole"))));
+        assert_eq!(text.matches("isnull").count(), 1, "{text}");
+    }
 }
 
 #[test]

@@ -34,6 +34,7 @@ use crate::{
     data::{Cell, CellId},
     edit::Editor,
     fault::Rejected,
+    inst::Immediate,
     verify::find_faults,
 };
 
@@ -71,7 +72,7 @@ pub struct FunctionId(pub usize);
 /// One function of a contract.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Function {
-    /// None for the entry and for code that is only used as a value.
+    /// None for the entry, and for code that is only called or used as a value.
     pub method: Option<MethodId>,
     /// Never empty: the first block is where the function starts.
     pub blocks: Vec<Block>,
@@ -174,5 +175,38 @@ impl Function {
         };
         let is_whole = params.iter().eq(values.iter().chain([number]));
         is_whole && body.iter().all(|inst| inst.op == context::SETCP)
+    }
+
+    /// Every place where it names a function, itself too: to call it, to take its code
+    /// as a value, or to go on with it after code that is not known.
+    pub fn names_mut(&mut self) -> Vec<&mut FunctionId> {
+        let mut names = Vec::new();
+        for block in &mut self.blocks {
+            let (last, then) = match &mut block.exit {
+                Exit::Either { inst, .. } => (Some(inst), None),
+                Exit::Run { then, .. } => (None, then.as_mut()),
+                Exit::Return(_)
+                | Exit::ReturnOnly(_)
+                | Exit::ReturnAlt(_)
+                | Exit::Throw { .. }
+                | Exit::Jump(_)
+                | Exit::Branch { .. }
+                | Exit::Repeat { .. }
+                | Exit::Method { .. }
+                | Exit::Unreachable
+                | Exit::Unknown { .. } => (None, None),
+            };
+            let insts = block.body.iter_mut().chain(last);
+            let immediates = insts.flat_map(|inst| &mut inst.immediates);
+            let called = immediates.filter_map(|immediate| match immediate {
+                Immediate::Function(id) => Some(id),
+                Immediate::Number(_)
+                | Immediate::Register(_)
+                | Immediate::Slice(_)
+                | Immediate::Cell(_) => None,
+            });
+            names.extend(called.chain(then));
+        }
+        names
     }
 }

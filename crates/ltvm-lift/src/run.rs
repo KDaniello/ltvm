@@ -98,8 +98,16 @@ impl Path<'_, '_> {
         is_same || self.contract.conts.cont(c3).kind == Kind::Unknown
     }
 
-    /// Puts a value into `c3`. No method can be found there any more.
+    /// Puts a value into `c3`. No method can be found there any more. What was there
+    /// can still be on the stack, and this is the last time to read it.
     pub(crate) fn lose_methods(&mut self, command: &Command) -> Result<(), Halt> {
+        let mut stack = self.state.stack.clone();
+        for slot in stack.slots_mut() {
+            if matches!(slot, Slot::Code(id) if self.finds_methods(*id)) {
+                *slot = Slot::Value(self.value(*slot)?);
+            }
+        }
+        self.state.stack = stack;
         self.inst(command, 1, 0)?;
         let unknown = self.contract.conts.plain(Kind::Unknown);
         if let Some(c3) = self.state.registers.0.get_mut(C3) {

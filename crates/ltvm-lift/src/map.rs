@@ -93,7 +93,7 @@ impl Map {
     }
 
     pub(crate) fn origin(&self, passed: &Passed) -> Option<Origin> {
-        self.origins.of(passed.body, passed.command)
+        self.origins.of(passed.body, passed.command?)
     }
 
     pub(crate) fn dispatcher(&self) -> &[Option<Origin>] {

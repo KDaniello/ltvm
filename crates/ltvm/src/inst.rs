@@ -60,11 +60,14 @@ impl Inst {
         }
     }
 
-    /// The function that is called here.
+    /// The function that is called here: by its number, or as code that lies in a
+    /// cell of its own.
     pub(crate) fn called(&self) -> Option<FunctionId> {
-        match (self.op.effect(), self.immediates.as_slice()) {
-            (Effect::Control(Control::CallMethod), [Immediate::Function(id)]) => Some(*id),
-            (_, _) => None,
+        let calls =
+            self.op.effect() == Effect::Control(Control::CallMethod) || self.op == control::CALLREF;
+        match self.immediates.as_slice() {
+            [Immediate::Function(id)] if calls => Some(*id),
+            _ => None,
         }
     }
 

@@ -23,7 +23,11 @@ use alloc::{
 use ltvm::{Block, BlockId, Exit, Immediate, Inst, Int, Made, Op, Target, Value, Way};
 use ltvm_asm::{arithmetic, tuple};
 
-use crate::{graph::Graph, live::Live};
+use crate::{
+    graph::Graph,
+    live::Live,
+    native::{carry_results, join_counts},
+};
 
 /// Blocks that lead to each other, and those of them that are led to from
 /// outside.
@@ -33,7 +37,7 @@ struct Circle {
 }
 
 /// Gives new names to values.
-struct Names(u32);
+pub(crate) struct Names(u32);
 
 impl Names {
     fn after(blocks: &[Block]) -> Self {
@@ -41,7 +45,7 @@ impl Names {
         Self(own.map(|value| value.0 + 1).max().unwrap_or(0))
     }
 
-    fn next(&mut self) -> Value {
+    pub(crate) fn next(&mut self) -> Value {
         let value = Value(self.0);
         self.0 += 1;
         value
@@ -74,10 +78,54 @@ pub(crate) fn prepare(mut blocks: Vec<Block>) -> Vec<Block> {
         }
         add_chooser(&mut blocks, &circle, &mut names);
     }
+    join_counts(&mut blocks, &mut names);
+    skip_jumps(&mut blocks);
     part_from_handlers(&mut blocks, &mut names);
     add_starts(&mut blocks, &mut names);
+    carry_results(&mut blocks, &mut names);
     part_handlers(&mut blocks, &mut names);
     blocks
+}
+
+/// Leads past blocks that only hand values on. Else the stack would be put into
+/// one order for them, and then into another for the block after them.
+fn skip_jumps(blocks: &mut [Block]) {
+    for place in 1..blocks.len() {
+        let id = BlockId(place);
+        let Some(block) = blocks.get(place).cloned() else {
+            continue;
+        };
+        let Exit::Jump(next) = &block.exit else {
+            continue;
+        };
+        let is_empty = block.body.is_empty() && block.handler.is_none();
+        let is_own = |other: &Block| other.reads().all(|value| !block.params.contains(&value));
+        let others = blocks.iter().enumerate().filter(|(own, _)| *own != place);
+        let mut others = others.map(|(_, other)| other);
+        if !is_empty || next.block == id || !others.all(is_own) {
+            continue;
+        }
+        for way in blocks.iter_mut().flat_map(Block::ways_mut) {
+            // What an exit makes has no name yet, and only a block can give it one.
+            if way.target.block != id || way.made != Made::Nothing {
+                continue;
+            }
+            let given = &way.target.args;
+            let args = next.args.iter().map(|arg| {
+                let place = block.params.iter().position(|param| param == arg);
+                let given = place.and_then(|place| given.get(place));
+                given.copied().unwrap_or(*arg)
+            });
+            *way.target = to(next.block, args.collect());
+        }
+        let is_led_to = |block: &Block| block.ways().any(|way| way.target.block == id);
+        if !blocks.iter().any(is_led_to)
+            && let Some(block) = blocks.get_mut(place)
+        {
+            // Nobody comes here now, so it reads nothing either.
+            block.exit = Exit::Unreachable;
+        }
+    }
 }
 
 /// Puts an empty block before some of those with a handler, so that the machine

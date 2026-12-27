@@ -8,19 +8,29 @@
 //! rearrangements does, so all that name the wanted places are made on a copy
 //! of the stack, and the cheapest that gives what is wanted is taken.
 
-use alloc::{vec, vec::Vec};
+use alloc::{
+    collections::{BTreeMap, VecDeque},
+    vec,
+    vec::Vec,
+};
+use core::cell::RefCell;
 
 use ltvm::Value;
 use ltvm_asm::{Command, Effect, Layout, Move, Op, Operand, all, reach, shuffle, stack};
+
+use crate::command::GAS_PER_COMMAND;
 
 /// The deepest place that an instruction can name.
 const PLACE_MAX: usize = 255;
 /// The deepest one that fits into four bits.
 const SHORT_MAX: usize = 15;
-/// What each instruction costs besides a unit for a bit.
-const GAS_PER_COMMAND: usize = 10;
 /// What is lost if a value nobody needs stays below: it is dropped some day.
-const GAS_PER_LEFTOVER: usize = 12;
+pub(crate) const GAS_PER_LEFTOVER: usize = 12;
+
+/// No command that names its places touches a deeper one.
+const REACH: usize = SHORT_MAX + 2;
+/// So many arguments lie within reach before the command and after it.
+const ARGS_MAX: usize = 12;
 
 /// How many ways to fill one command are tried. With three operands these are
 /// eight places each, which is enough for as many arguments.
@@ -38,6 +48,16 @@ pub(crate) struct Stack {
 /// Rearrangements that name places and not counts, the shorter ones first.
 pub(crate) struct Moves {
     ops: Vec<(Op, &'static [Move])>,
+    answers: RefCell<BTreeMap<Question, Option<Vec<Command>>>>,
+}
+
+/// What has to be brought to the top, without the names of the values.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Question {
+    /// For each place within reach the nearest one with the same value, and whether
+    /// the value is needed and lies nowhere deeper.
+    slots: Vec<(Option<usize>, bool)>,
+    args: Vec<usize>,
 }
 
 impl Moves {
@@ -51,7 +71,8 @@ impl Moves {
             })
             .collect();
         ops.sort_by_key(|(op, _)| bits_of(*op));
-        Self { ops }
+        let answers = RefCell::new(BTreeMap::new());
+        Self { ops, answers }
     }
 }
 
@@ -93,8 +114,38 @@ impl Stack {
         Ok(commands)
     }
 
-    /// No command or a single one, if that is enough.
+    /// No command or a single one, if that is enough. The same question comes again
+    /// and again, so the answers are kept.
     fn find_one(&self, moves: &Moves, args: &[Value], kept: &[Value]) -> Option<Vec<Command>> {
+        let question = self.question_of(args, kept)?;
+        if let Some(answer) = moves.answers.borrow().get(&question) {
+            return answer.clone();
+        }
+        let answer = self.search_one(moves, args, kept);
+        moves.answers.borrow_mut().insert(question, answer.clone());
+        answer
+    }
+
+    /// All that the answer depends on: which of the values within reach are the same,
+    /// which are arguments, and which must not be lost. None if an argument lies too
+    /// deep for a single command, or there are more than one can bring.
+    fn question_of(&self, args: &[Value], kept: &[Value]) -> Option<Question> {
+        if args.len() > ARGS_MAX {
+            return None;
+        }
+        let (below, top) = self.slots.split_at(self.slots.len().saturating_sub(REACH));
+        let name_of = |value: &Value| top.iter().rev().position(|slot| slot == value);
+        let slots = top.iter().map(|slot| {
+            let is_kept = kept.contains(slot) && !below.contains(slot);
+            (name_of(slot), is_kept)
+        });
+        Some(Question {
+            slots: slots.collect(),
+            args: args.iter().map(name_of).collect::<Option<_>>()?,
+        })
+    }
+
+    fn search_one(&self, moves: &Moves, args: &[Value], kept: &[Value]) -> Option<Vec<Command>> {
         let mut best: Option<(usize, Vec<Command>)> =
             leftovers(&self.slots, args, kept).map(|left| (left * GAS_PER_LEFTOVER, vec![]));
         let mut near: Vec<usize> = args.iter().filter_map(|arg| self.depth_of(*arg)).collect();
@@ -191,15 +242,47 @@ impl Stack {
         Some(commands)
     }
 
+    /// The order that these values have once the others are gone for the least gas:
+    /// the one on top takes the place of each that goes.
+    pub(crate) fn settled(&self, wanted: &[Value]) -> Vec<Value> {
+        let mut missing = wanted.to_vec();
+        let mut take = |slot: &Value| {
+            let place = missing.iter().position(|value| value == slot)?;
+            Some(missing.remove(place))
+        };
+        let mut slots: VecDeque<Option<Value>> = self.slots.iter().map(&mut take).collect();
+        let mut order = Vec::new();
+        while let Some(deepest) = slots.pop_front() {
+            let mut next = deepest;
+            while next.is_none()
+                && let Some(top) = slots.pop_back()
+            {
+                next = top;
+            }
+            order.extend(next);
+        }
+        order.extend(missing);
+        order
+    }
+
     /// Puts the values to their places one by one, from the deepest up.
     fn exchange(&self, wanted: &[Value]) -> Result<Vec<Command>, TooDeep> {
         let mut stack = self.clone();
         let mut commands = Vec::new();
         loop {
             let needless = stack.needless_on_top(wanted);
-            let next = if needless > 0 {
-                drops(needless)
-            } else if let Some(place) = first_difference(&stack.slots, wanted) {
+            if needless > 0 {
+                stack.make(&drops(needless));
+                // To exchange the top one with another and drop it is one command.
+                let place = commands.last().and_then(exchanged_with);
+                if let Some(place) = place {
+                    commands.pop();
+                    commands.push(write_over(place));
+                }
+                commands.extend(drops(needless - usize::from(place.is_some())));
+                continue;
+            }
+            let next = if let Some(place) = first_difference(&stack.slots, wanted) {
                 let value = *wanted
                     .get(place)
                     .expect("the difference is in what is wanted");
@@ -415,6 +498,27 @@ fn drops(count: usize) -> Vec<Command> {
             commands.extend(drops(count - SHORT_MAX));
             commands
         }
+    }
+}
+
+/// The place that the command exchanges with the top, if that is all it does.
+fn exchanged_with(command: &Command) -> Option<usize> {
+    match command.operands.as_slice() {
+        [] if command.op == stack::SWAP => Some(1),
+        [Operand::Stack(place)] if [stack::XCHG_0I, stack::XCHG_0I_LONG].contains(&command.op) => {
+            usize::try_from(*place).ok()
+        }
+        _ => None,
+    }
+}
+
+/// Puts the top value to a deeper place, and what was there is gone.
+fn write_over(place: usize) -> Command {
+    match place {
+        0 => command(stack::DROP, &[]),
+        1 => command(stack::NIP, &[]),
+        2..=SHORT_MAX => command(stack::POP, &[place]),
+        _ => command(stack::POP_LONG, &[place]),
     }
 }
 

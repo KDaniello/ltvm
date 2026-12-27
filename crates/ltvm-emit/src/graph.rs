@@ -23,6 +23,10 @@ pub(crate) struct Graph {
     pub(crate) dominator: BTreeMap<BlockId, BlockId>,
     /// The first block of each loop, and all blocks in it.
     pub(crate) loops: BTreeMap<BlockId, BTreeSet<BlockId>>,
+    /// Arms of forks in a loop from which it can be left, though not from the other
+    /// arm. Each is here with the loop. Most turns do not go there: the loop would
+    /// have ended.
+    pub(crate) rare: BTreeMap<BlockId, BlockId>,
     /// Blocks whose first parameter is the count that a `repeat` has left.
     pub(crate) counted: BTreeSet<BlockId>,
     flow: Flow,
@@ -62,10 +66,12 @@ impl Graph {
             after,
             before,
             loops: BTreeMap::new(),
+            rare: BTreeMap::new(),
             counted,
             flow,
         };
         graph.find_loops();
+        graph.find_rare();
         graph
     }
 
@@ -100,6 +106,43 @@ impl Graph {
         let mut around: Vec<BlockId> = around.map(|(first, _)| *first).collect();
         around.sort_unstable_by_key(|first| self.places.get(first));
         around
+    }
+
+    /// In how many loops the block is run by every turn, or by most.
+    pub(crate) fn depth_of(&self, block: BlockId) -> usize {
+        let around = self.loops_of(block);
+        let is_common = |first: &&BlockId| {
+            let mut rare = self.rare.iter().filter(|(_, own)| own == first);
+            !rare.any(|(arm, _)| self.dominates(*arm, block))
+        };
+        around.iter().filter(is_common).count()
+    }
+
+    fn find_rare(&mut self) {
+        for id in &self.order {
+            let Some(first) = self.loops_of(*id).last().copied() else {
+                continue;
+            };
+            let Some(body) = self.loops.get(&first) else {
+                continue;
+            };
+            let [yes, no] = self.after.get(id).map_or(&[][..], Vec::as_slice) else {
+                continue;
+            };
+            let leaves = |arm: &BlockId| {
+                let own = body.iter().filter(|id| self.dominates(*arm, **id));
+                let mut after = own.filter_map(|id| self.after.get(id)).flatten();
+                self.is_reached_once(*arm) && after.any(|to| !body.contains(to))
+            };
+            let arm = match (leaves(yes), leaves(no)) {
+                (true, false) => *yes,
+                (false, true) => *no,
+                (true, true) | (false, false) => continue,
+            };
+            if body.contains(yes) && body.contains(no) {
+                self.rare.insert(arm, first);
+            }
+        }
     }
 
     fn find_loops(&mut self) {

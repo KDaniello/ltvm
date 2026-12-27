@@ -5,5 +5,14 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[dependencies]
+ltvm.workspace = true
+ltvm-asm.workspace = true
+
+[dev-dependencies]
+ltvm-cell.workspace = true
+ltvm-emit.workspace = true
+ltvm-lift.workspace = true
+
 [lints]
 workspace = true

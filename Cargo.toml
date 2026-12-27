@@ -13,6 +13,7 @@ ltvm = { path = "crates/ltvm" }
 ltvm-asm = { path = "crates/ltvm-asm" }
 ltvm-cell = { path = "crates/ltvm-cell" }
 ltvm-lift = { path = "crates/ltvm-lift" }
+ltvm-emit = { path = "crates/ltvm-emit" }
 
 [workspace.lints.rust]
 rust_2018_idioms = { level = "warn", priority = -1 }

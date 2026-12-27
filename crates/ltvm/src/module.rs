@@ -121,7 +121,7 @@ impl Draft {
     }
 
     /// The first number from 1 on that no function has. A function that others
-    /// call needs one, though nobody outside has to know it.
+    /// call by it needs one, though nobody outside has to know it.
     #[must_use]
     pub fn free_method(&self) -> MethodId {
         let methods = self.functions.iter().filter_map(|function| function.method);

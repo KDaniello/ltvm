@@ -320,6 +320,10 @@ impl<'a> Checker<'a> {
                 self.check_call(at, inst);
                 return;
             }
+            Effect::Control(_) if inst.op == control::CALLREF => {
+                self.check_call(at, inst);
+                return;
+            }
             Effect::Control(control) if let Some(counts) = counts_of(control) => {
                 if let Control::PushRegister | Control::PopRegister = control {
                     self.check_register(at, inst);

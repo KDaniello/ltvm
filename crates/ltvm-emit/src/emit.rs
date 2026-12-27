@@ -1,15 +1,22 @@
 //! A module of functions becomes the code of a contract.
 //!
-//! Each function goes through three steps, and each step is a file:
+//! Each function goes through four steps, and each step is a file:
 //!
 //! | Step                         | What it does                                 |
 //! |------------------------------|----------------------------------------------|
 //! | [`loops`](crate::loops)      | gives every loop one way in                  |
+//! | [`native`](crate::native)    | finds those that the machine can turn itself |
 //! | [`place`](crate::place)      | puts values on the stack                     |
 //! | [`shape`](crate::shape)      | puts blocks into pieces of code              |
 //!
-//! The order matters. A loop keeps a hidden value on the stack, so the loops
+//! The order matters. A loop can keep a hidden value on the stack, so the loops
 //! must be known before the values get their places.
+//!
+//! # Where a function lies
+//!
+//! One that is called by its number lies in the table of methods. One that is
+//! called by its code stands right there if it is short or nobody else calls it.
+//! Otherwise it has a cell, and every call and the table lead to the same one.
 //!
 //! # Errors and the caller
 //!
@@ -40,11 +47,17 @@ use crate::{
     graph::Graph,
     loops::prepare,
     module::Cells,
-    place::{Callee, KEY_BITS, Placer, Subject, jump_by_table},
-    shape::{Bodies, shape},
+    native::Natives,
+    place::{Callee, KEY_BITS, Layouts, Placer, Subject, jump_by_table},
+    shape::{Bodies, COPIED_BITS_MAX, shape},
     stack::Moves,
 };
 
+/// How often a function is written anew to get a better order on the stack.
+const TRIES: usize = 8;
+/// A function called from one place saves the way to its cell there with each run. To
+/// keep a bit for years costs as much as to run it a few times.
+const ONCE_CALLED_BITS_MAX: usize = 300;
 /// The least and the greatest number that a key of the table holds.
 const NUMBERS: core::ops::RangeInclusive<i32> = -(1 << 18)..=(1 << 18) - 1;
 
@@ -59,27 +72,85 @@ pub fn emit(module: &Module) -> Result<Code, Error> {
         return Err(Error::MissingMethods);
     }
     let mut cells = Cells::new(cells);
-    let mut bodies = Bodies::new(functions.len());
+    let mut bodies = Bodies::new(find_standing(functions));
     let moves = Moves::new();
     let callees: Vec<Callee> = functions.iter().map(Callee::new).collect();
-    for (place, function) in functions.iter().enumerate() {
-        let id = FunctionId(place);
+    for id in callees_first(functions) {
+        let function = functions
+            .get(id.0)
+            .expect("the order is of these functions");
         let body = emit_function(id, function, &callees, &moves, &mut cells, &mut bodies)?;
-        if let Some(own) = bodies.list.get_mut(place) {
-            *own = body;
-        }
+        bodies.set(id, body);
     }
     // A call can go through the entry if it only looks for a method: `c3` holds
     // it from the start.
-    if functions.iter().any(calls) && !functions.first().is_some_and(Function::is_dispatcher) {
+    let is_dispatched = functions.first().is_some_and(Function::is_dispatcher);
+    let has_methods = functions.iter().any(|function| function.method.is_some());
+    if functions.iter().any(calls) && has_methods && !is_dispatched {
         set_dispatcher(&mut bodies);
     }
+    let methods = find_methods(functions, &mut bodies)?;
     Ok(Code {
         cells: cells.builder.into_cells(),
         bodies: bodies.list,
         entry: BodyId(0),
-        methods: find_methods(functions)?,
+        methods,
     })
+}
+
+/// How long the code of each function may be to stand where it is called. If that is
+/// the only place and the table does not have it, no second copy is made.
+fn find_standing(functions: &[Function]) -> Vec<usize> {
+    let called: Vec<FunctionId> = functions.iter().flat_map(called_by_code).collect();
+    let numbered = functions.iter().zip((0..).map(FunctionId));
+    let lengths = numbered.map(|(function, id)| {
+        let calls = called.iter().filter(|own| **own == id).count();
+        match (calls, function.method) {
+            (1, None) => usize::MAX,
+            (1, Some(_)) => ONCE_CALLED_BITS_MAX,
+            (_, _) => COPIED_BITS_MAX,
+        }
+    });
+    lengths.collect()
+}
+
+/// Every place where the function calls another one by its code.
+fn called_by_code(function: &Function) -> impl Iterator<Item = FunctionId> {
+    let insts = function.blocks.iter().flat_map(|block| &block.body);
+    let calls = insts.filter(|inst| inst.op == control::CALLREF);
+    let named = calls.flat_map(|inst| &inst.immediates);
+    named.filter_map(|immediate| match immediate {
+        Immediate::Function(id) => Some(*id),
+        Immediate::Number(_)
+        | Immediate::Register(_)
+        | Immediate::Slice(_)
+        | Immediate::Cell(_) => None,
+    })
+}
+
+/// All functions, each after those that it calls by their code. How they are called
+/// depends on how long they have become.
+fn callees_first(functions: &[Function]) -> Vec<FunctionId> {
+    let mut order = Vec::new();
+    let mut seen = BTreeSet::new();
+    for place in 0..functions.len() {
+        let mut left = vec![FunctionId(place)];
+        while let Some(id) = left.last().copied() {
+            let is_new = seen.insert(id);
+            let called = functions.get(id.0).into_iter().flat_map(called_by_code);
+            let below = called.filter(|id| is_new && !seen.contains(id));
+            let below: Vec<FunctionId> = below.collect();
+            if below.is_empty() {
+                left.pop();
+                if !order.contains(&id) {
+                    order.push(id);
+                }
+            } else {
+                left.extend(below);
+            }
+        }
+    }
+    order
 }
 
 fn emit_function(
@@ -100,14 +171,30 @@ fn emit_function(
     }
     let blocks = prepare(function.blocks.clone());
     let graph = Graph::new(&blocks);
+    let natives = Natives::find(&blocks, &graph);
     let subject = Subject {
         id,
         blocks: &blocks,
         graph: &graph,
+        natives: &natives,
         callees,
     };
-    let placed = Placer::new(&subject, moves, cells)?.place()?;
-    let body = shape(&graph, &placed, bodies);
+    // The orders of all blocks change at once, so a try can be worse than the one
+    // before, and the next one better than both.
+    let mut tried = vec![Layouts::new()];
+    let mut best = Placer::new(&subject, moves, cells, &Layouts::new())?.place()?;
+    let mut wishes = best.wishes.clone();
+    while tried.len() <= TRIES && !tried.contains(&wishes) {
+        let next = Placer::new(&subject, moves, cells, &wishes)?.place();
+        tried.push(wishes);
+        // An order that suits all ways can still be too deep somewhere.
+        let Ok(next) = next else { break };
+        wishes = next.wishes.clone();
+        if next.gas < best.gas {
+            best = next;
+        }
+    }
+    let body = shape(&graph, &natives, &best.blocks, bodies);
     if is_caller_lost(&blocks, &graph) {
         return enclose(id, function, body, bodies);
     }
@@ -165,16 +252,29 @@ fn is_caller_lost(blocks: &[Block], graph: &Graph) -> bool {
     })
 }
 
-fn find_methods(functions: &[Function]) -> Result<Methods, Error> {
+/// The table of methods. One that is also called by its code lies in a cell of its
+/// own, and the table leads there: a second copy would be longer than that way is
+/// dear, for only those outside go by the table then.
+fn find_methods(functions: &[Function], bodies: &mut Bodies) -> Result<Methods, Error> {
+    let commands = bodies.list.iter().flat_map(|body| &body.commands);
+    let calls = commands.filter(|command| command.op == control::CALLREF);
+    let operands = calls.flat_map(|command| command.operands.clone());
+    let called: Vec<Operand> = operands.collect();
     let mut methods = BTreeMap::new();
     for (place, function) in functions.iter().enumerate() {
         let Some(number) = function.method else {
             continue;
         };
-        let body = BodyId(place);
         if !NUMBERS.contains(&number.0) {
             let function = FunctionId(place);
             return Err(Error::WrongMethod { function });
+        }
+        let mut body = BodyId(place);
+        if called.contains(&Operand::Code(body)) {
+            body = bodies.add(Body {
+                commands: vec![],
+                end: End::Next(body),
+            });
         }
         methods.insert(number, Method { number, body });
     }
@@ -192,7 +292,7 @@ fn find_methods(functions: &[Function]) -> Result<Methods, Error> {
 /// finds it.
 fn calls(function: &Function) -> bool {
     let insts = function.blocks.iter().flat_map(|block| &block.body);
-    let mut insts = insts.filter(|inst| !pushes_code(inst));
+    let mut insts = insts.filter(|inst| !pushes_code(inst) && inst.op != control::CALLREF);
     insts.any(|inst| {
         let reads = inst.op == control::PUSHCTR;
         inst.immediates.iter().any(|immediate| match immediate {

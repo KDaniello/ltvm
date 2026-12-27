@@ -43,6 +43,13 @@ dependencies = [
 [[package]]
 name = "ltvm-opt"
 version = "0.0.0"
+dependencies = [
+ "ltvm",
+ "ltvm-asm",
+ "ltvm-cell",
+ "ltvm-emit",
+ "ltvm-lift",
+]
 
 [[package]]
 name = "xtask"

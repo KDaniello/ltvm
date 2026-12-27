@@ -7,7 +7,7 @@
 use std::{fs, path::PathBuf};
 
 use ltvm::{BlockId, Coverage, Draft, Exit, FunctionId, MethodId, parse, print};
-use ltvm_asm::{BodyId, Code, End, Operand, assemble, disassemble};
+use ltvm_asm::{BodyId, Code, End, Methods, Operand, assemble, disassemble};
 use ltvm_cell::{read, write};
 use ltvm_emit::{Error, emit};
 use ltvm_lift::lift;
@@ -105,7 +105,7 @@ fn every_contract_is_written_and_understood_again() {
 }
 
 #[test]
-fn contracts_without_loops_come_back_to_the_same_ir() {
+fn a_contract_that_was_written_here_is_written_so_again() {
     for name in [
         "acton-counter",
         "acton-jetton-wallet",
@@ -113,17 +113,56 @@ fn contracts_without_loops_come_back_to_the_same_ir() {
         "counter-func",
         "counter-tolk",
     ] {
-        let module = contract(name);
-        let again = lift(&remake(&module));
-        assert_eq!(print(&again), print(&module), "{name}");
+        let once = lift(&remake(&contract(name)));
+        let twice = lift(&remake(&once));
+        assert_eq!(print(&twice), print(&once), "{name}");
     }
 }
 
 #[test]
 fn values_are_copied_only_if_they_are_needed_later() {
     // push2 s0 s1, leq, throwifnot 100, sub
-    let expected = "push2 s0 s1, leq, throwifnot 100, sub";
+    let expected = "2dup, geq, throwifnot 100, sub";
     assert_eq!(written("5301bbf2e064a1"), expected);
+}
+
+#[test]
+fn values_that_lie_the_other_way_round_get_the_mirrored_instruction() {
+    for (one, other) in [
+        ("sub", "subr"),
+        ("less", "greater"),
+        ("leq", "geq"),
+        ("equal", "equal"),
+        ("add", "add"),
+        ("stref", "strefr"),
+        ("stslice", "stslicer"),
+        ("stb", "stbr"),
+    ] {
+        for (op, mirrored) in [(one, other), (other, one)] {
+            let draft = hand(&format!(
+                "fn f0 {{\nb0(v0, v1):\nv2 = {op} v1, v0\nreturn v2\n}}"
+            ));
+            let code = remake(&draft);
+            assert_eq!(text(&code, code.entry), mirrored);
+        }
+    }
+}
+
+#[test]
+fn a_constant_is_pushed_where_it_is_read() {
+    let code = remake(&hand(
+        "fn f0 {
+        b0(v0, v1):
+            v2 = pushint_8 100
+            v3 = pushint_4 7
+            v4 = mul v0, v1
+            v5 = add v4, v2
+            throwif v5, 9
+            return v3
+        }",
+    ));
+    let expected = "mul, pushint_8 100, add, throwif 9, pushint_4 7";
+    assert_eq!(text(&code, code.entry), expected);
 }
 
 #[test]
@@ -140,11 +179,69 @@ fn an_arm_without_code_is_a_return() {
 }
 
 #[test]
-fn a_loop_keeps_the_return_of_the_function() {
+fn a_loop_of_the_machine_stays_one() {
     // UNTIL:<{ DEC DUP 0 LESSINT }>
-    let turn = "dec, dup, lessint 0, ifnotret, swap, popctr c0";
-    let expected = format!("pushctr c0, swap, pushcont_short {{{turn}}}, again");
-    assert_eq!(written("94a520c100e6"), expected);
+    let until = "pushcont_short {dec, dup, lessint 0}, until";
+    assert_eq!(written("94a520c100e6"), until);
+    // WHILE:<{ DUP 0 GTINT }>DO<{ DEC }>
+    let while_ = "pushcont_short {dup, gtint 0}, pushcont_short {dec}, while";
+    assert_eq!(written("9320c20091a5e8"), while_);
+    // REPEAT:<{ INC }>
+    assert_eq!(written("91a4e4"), "pushcont_short {inc}, repeat");
+}
+
+#[test]
+fn a_loop_that_goes_on_while_something_holds_asks_the_opposite() {
+    // `until` ends the loop when it holds.
+    for (goes_on, ends) in [
+        ("less", "geq"),
+        ("geq", "less"),
+        ("greater", "leq"),
+        ("leq", "greater"),
+        ("equal", "neq"),
+        ("neq", "equal"),
+    ] {
+        let code = remake(&hand(&format!(
+            "fn f0 {{
+            b0(v0, v1):
+                jump b1(v0)
+            b1(v2):
+                v3 = inc v2
+                v4 = {goes_on} v1, v3
+                if v4 then b1(v3) else b2()
+            b2():
+                return v3
+            }}"
+        )));
+        let written = text(&code, code.entry);
+        assert!(written.contains(&format!("{ends}}}, until")), "{written}");
+    }
+}
+
+#[test]
+fn a_loop_that_can_be_left_keeps_the_return_of_the_function() {
+    let code = remake(&hand(
+        "fn f0 {
+        b0(v0):
+            jump b1(v0)
+        b1(v1):
+            v2 = dec v1
+            v3 = eqint v2, 5
+            if v3 then b2() else b3()
+        b2():
+            v4 = pushint_4 1
+            return v4
+        b3():
+            v5 = lessint v2, 0
+            if v5 then b4() else b1(v2)
+        b4():
+            v6 = pushint_4 2
+            return v6
+        }",
+    ));
+    let written = text(&code, code.entry);
+    assert!(written.starts_with("pushctr c0, "), "{written}");
+    assert!(written.contains("popctr c0, "), "{written}");
 }
 
 #[test]
@@ -311,6 +408,161 @@ fn calling(number: i32) -> Draft {
             return
         }}"
     ))
+}
+
+/// A contract whose entry calls a function by its code, once or more often.
+fn calling_by_code(calls: usize, body: &str) -> Draft {
+    let calls: Vec<String> = (0..calls)
+        .map(|place| format!("v{} = callref v{place}, f1", place + 1))
+        .collect();
+    let last = calls.len();
+    let calls = calls.join("\n");
+    hand(&format!(
+        "fn f0 {{\nb0(v0):\n{calls}\nreturn v{last}\n}}\nfn f1 {{\n{body}\n}}"
+    ))
+}
+
+fn entry_of(draft: &Draft) -> String {
+    let code = remake(draft);
+    text(&code, code.entry)
+}
+
+/// The body of a function that adds 100 so many times.
+fn adding(times: usize) -> (String, String) {
+    let steps: Vec<String> = (0..times)
+        .map(|place| format!("v{} = addint v{place}, 100", place + 1))
+        .collect();
+    let body = format!("b0(v0):\n{}\nreturn v{times}", steps.join("\n"));
+    (body, vec!["addint 100"; times].join(", "))
+}
+
+#[test]
+fn a_function_called_by_its_code_stands_in_its_place() {
+    let body = "b0(v0):\nv1 = inc v0\nreturn v1";
+    assert_eq!(entry_of(&calling_by_code(2, body)), "inc, inc");
+}
+
+#[test]
+fn a_function_that_returns_early_is_still_called() {
+    let body = "b0(v0):\nif v0 then b1() else b2()
+        b1():\nv1 = pushint_4 1\nreturn v1
+        b2():\nv2 = pushint_4 2\nthrowif v2, 9\nv3 = pushint_4 3\nreturn v3";
+    let written = entry_of(&calling_by_code(1, body));
+    assert!(written.starts_with("pushcont_short {"), "{written}");
+    assert!(written.ends_with("}, execute"), "{written}");
+}
+
+#[test]
+fn code_cannot_lie_in_itself() {
+    for own in ["callref f1", "callref f2"] {
+        let draft = hand(&format!(
+            "fn f0 {{\nb0():\ncallref f1\nreturn\n}}
+            fn f1 {{\nb0():\n{own}\nreturn\n}}
+            fn f2 {{\nb0():\ncallref f1\nreturn\n}}"
+        ));
+        let code = emitted(&draft).expect("only the cells tell");
+        let error = assemble(&code).expect_err("a cell cannot hold itself");
+        let is_endless = matches!(error, ltvm_asm::Error::EndlessCode { .. });
+        assert!(is_endless, "{own}: {error}");
+    }
+}
+
+#[test]
+fn a_long_function_lies_in_a_cell_if_it_is_called_twice() {
+    let (body, added) = adding(20);
+    assert_eq!(entry_of(&calling_by_code(1, &body)), added);
+    let expected = format!("callref {{{added}}}, callref {{{added}}}");
+    assert_eq!(entry_of(&calling_by_code(2, &body)), expected);
+}
+
+#[test]
+fn the_table_leads_to_the_cell_of_a_long_function_that_is_called() {
+    for (times, is_shared) in [(15, false), (40, true)] {
+        let (body, added) = adding(times);
+        let mut draft = calling_by_code(1, &body);
+        draft.functions[1].method = Some(MethodId(5));
+        let code = emitted(&draft).expect("the module can be written");
+        let call = format!("callref {{{added}}}");
+        let expected = if is_shared { call } else { added };
+        assert_eq!(text(&code, code.entry), expected);
+        let Methods::Found { methods, .. } = &code.methods else {
+            panic!("there is a method");
+        };
+        let own = &code.bodies[methods[0].body.0];
+        assert_eq!(own.commands.is_empty(), is_shared, "{own:?}");
+    }
+}
+
+#[test]
+fn code_that_reads_c3_gets_the_entry_if_there_are_no_methods() {
+    let code = remake(&hand(
+        "fn f0 {
+        b0(v0):
+            v1 = inc v0
+            v2 = pushctr c3
+            return v1, v2
+        }",
+    ));
+    assert_eq!(text(&code, code.entry), "inc, pushctr c3");
+}
+
+#[test]
+fn a_new_value_takes_the_place_of_one_that_nobody_needs() {
+    let code = remake(&hand(
+        "fn f0 {
+        b0(v0, v1, v2, v3, v4, v5):
+            if v5 then b1() else b2(v1)
+        b1():
+            v6 = ctos v0
+            v7, v9 = ldu v6, 8
+            jump b2(v7)
+        b2(v8):
+            v10 = add v2, v8
+            v11 = add v3, v10
+            v12 = add v4, v11
+            return v12
+        }",
+    ));
+    let unchanged = "pop s4, xchg_0i s2, add, add, add";
+    let changed = "xchg_0i s4, ctos, ldu 8, drop, pop s3, xchg_0i s2, add, add, add";
+    let expected = format!("pushcont_short {{{unchanged}}}, ifnotjmp, {changed}");
+    assert_eq!(text(&code, code.entry), expected);
+}
+
+/// A loop where one arm does much work and ends so.
+fn loop_with_an_arm(end: &str) -> String {
+    let steps: Vec<String> = (0..20)
+        .map(|place| format!("v{} = addint v{}, 100", place + 21, place + 20))
+        .collect();
+    let steps = steps.join("\n");
+    let code = remake(&hand(&format!(
+        "fn f0 {{
+        b0(v0):
+            jump b1(v0)
+        b1(v1):
+            v2 = dec v1
+            v3 = lessint v2, 9
+            if v3 then b2() else b4(v2)
+        b2():
+            v20 = inc v2
+            {steps}
+            {end}
+        b3():
+            return
+        b4(v5):
+            v6 = add v5, v5
+            if v6 then b1(v6) else b3()
+        }}"
+    )));
+    text(&code, code.entry)
+}
+
+#[test]
+fn a_long_arm_that_can_end_the_loop_lies_in_a_cell() {
+    let rare = loop_with_an_arm("if v40 then b3() else b4(v40)");
+    assert!(rare.contains("ifjmpref {"), "{rare}");
+    let common = loop_with_an_arm("jump b4(v40)");
+    assert!(!common.contains("ref"), "{common}");
 }
 
 #[test]

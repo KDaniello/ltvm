@@ -137,6 +137,25 @@ fn the_same_work_has_the_same_term_in_every_function() {
 }
 
 #[test]
+fn a_function_called_by_its_code_is_followed_like_any_other() {
+    let terms = Terms::find(&contract(
+        "fn f1 = method 0 {
+        b0(v0, v1, v2, v3):
+            v4 = callref v2, f2
+            return
+        }
+        fn f2 {
+        b0(v0):
+            v1 = ctos v0
+            return v1
+        }",
+    ));
+    assert_eq!(texts(&terms, &[4]), ["ctos(message)"]);
+    let caller = terms.calls()[call_of(&terms, 2).0].caller;
+    assert!(matches!(caller, Caller::Call(..)), "{caller:?}");
+}
+
+#[test]
 fn a_run_starts_with_what_the_one_who_makes_it_brings() {
     let methods = [
         (1, "0", "v0, v1, v2, v3, v4"),

@@ -11,22 +11,25 @@
 //! v3 = sub v0, v1     sub                   v3          and so are these
 //! ```
 //!
-//! Where several ways meet, all of them must leave the stack in one order. The
-//! first way that is written chooses it.
+//! Where several ways meet, all of them must leave the stack in one order. At
+//! first the way that is written first chooses it. Then it is known how the stack
+//! comes there by each of them, and the function is written once more with the
+//! order that suits them all. A turn of a loop has the most to say.
 //!
 //! # Hidden values
 //!
-//! A loop of the machine takes `c0`, the return of the function, for itself.
-//! So the function keeps the old `c0` on the stack while it is in a loop, and
-//! puts it back on every way out. A handler of errors takes `c2` in the same
-//! way. Such a value has a name here like any other, and nobody sees it
-//! outside of this file.
+//! A loop of the machine takes `c0`, the return of the function, for itself, and
+//! puts it back only where it ends by itself. If there are other ways out, the
+//! function keeps the old `c0` on the stack and puts it back on each of them. A
+//! handler of errors takes `c2` in the same way. Such a value has a name here like
+//! any other, and nobody sees it outside of this file.
 
 use alloc::{
     collections::{BTreeMap, BTreeSet},
     vec,
     vec::Vec,
 };
+use core::cmp::Reverse;
 
 use ltvm::{
     Below, Block, BlockId, ErrorCode, Exit, Function, FunctionId, Immediate, Inst, Made, MethodId,
@@ -35,16 +38,27 @@ use ltvm::{
 use ltvm_asm::{Command, Data, Op, Operand, arithmetic, control, dictionary, stack as moves_of};
 
 use crate::{
-    command::{bare, call_with, give, numbered, push_number, pushes_code, registered},
+    command::{
+        GAS_PER_COMMAND, bare, call_with, gas_of, give, mirrored, numbered, push_number,
+        pushes_code, registered,
+    },
     error::Error,
     graph::Graph,
+    late::Late,
     live::Live,
     module::Cells,
-    stack::{Moves, Stack, TooDeep},
+    native::{Native, Natives},
+    stack::{GAS_PER_LEFTOVER, Moves, Stack, TooDeep},
 };
 
 /// How long the keys of the method table are. The compilers write no others.
 pub(crate) const KEY_BITS: usize = 19;
+
+/// How many turns of a loop are reckoned with, and for how many loops in each other.
+const TURNS: usize = 8;
+const LOOPS_WEIGHED: usize = 3;
+/// Of all the ways to a block, so many are asked for the order that suits them.
+const PROPOSALS_MAX: usize = 8;
 
 /// A step of the code that is written.
 #[derive(Clone, Debug)]
@@ -52,6 +66,8 @@ pub(crate) enum Step {
     Command(Command),
     /// Pushes code that is not written yet.
     Push(Code),
+    /// Calls a function by its code and not by its number.
+    Call(FunctionId),
 }
 
 /// Code by its name.
@@ -88,19 +104,42 @@ pub(crate) struct Placed {
     pub(crate) leave: Leave,
 }
 
+/// A function that is written, and what can be learned from it for a better try.
+pub(crate) struct Placement {
+    pub(crate) blocks: BTreeMap<BlockId, Placed>,
+    /// What it costs, if every way is taken once and every loop turns a few times.
+    pub(crate) gas: usize,
+    /// In what order the values should lie where several ways meet.
+    pub(crate) wishes: Layouts,
+}
+
+/// The names of the values on the stack where blocks start.
+pub(crate) type Layouts = BTreeMap<BlockId, Vec<Value>>;
+
+/// How the stack comes to a block by one way.
+struct Arrival {
+    from: BlockId,
+    stack: Stack,
+    args: Vec<Value>,
+}
+
 /// What is known of a function while its blocks are written.
 pub(crate) struct Placer<'a> {
     id: FunctionId,
     blocks: &'a [Block],
     graph: &'a Graph,
+    natives: &'a Natives,
     live: Live,
     moves: &'a Moves,
     cells: &'a mut Cells,
     /// The method number of each function that can be called.
     callees: &'a [Callee],
     /// How the stack looks where a block starts.
-    layouts: BTreeMap<BlockId, Vec<Value>>,
-    /// The old `c0` of each loop.
+    layouts: Layouts,
+    /// How it should look, if that is known.
+    wishes: &'a Layouts,
+    arrivals: BTreeMap<BlockId, Vec<Arrival>>,
+    /// The old `c0` of each loop that something may leave on its own.
     returns: BTreeMap<BlockId, Value>,
     /// The old `c2` of each handler, by the block of the handler and what it is
     /// given.
@@ -129,6 +168,7 @@ pub(crate) struct Subject<'a> {
     pub(crate) id: FunctionId,
     pub(crate) blocks: &'a [Block],
     pub(crate) graph: &'a Graph,
+    pub(crate) natives: &'a Natives,
     pub(crate) callees: &'a [Callee],
 }
 
@@ -147,11 +187,13 @@ impl<'a> Placer<'a> {
         subject: &Subject<'a>,
         moves: &'a Moves,
         cells: &'a mut Cells,
+        wishes: &'a Layouts,
     ) -> Result<Self, Error> {
         let Subject {
             id,
             blocks,
             graph,
+            natives,
             callees,
         } = *subject;
         let made = blocks.iter().flat_map(Block::makes);
@@ -159,11 +201,14 @@ impl<'a> Placer<'a> {
             id,
             blocks,
             graph,
+            natives,
             live: Live::new(blocks, graph),
             moves,
             cells,
             callees,
             layouts: BTreeMap::new(),
+            wishes,
+            arrivals: BTreeMap::new(),
             returns: BTreeMap::new(),
             handlers: Vec::new(),
             next_name: made.map(|value| value.0 + 1).max().unwrap_or(0),
@@ -188,6 +233,9 @@ impl<'a> Placer<'a> {
     /// all over their blocks.
     fn hide_registers(&mut self) -> Result<(), Error> {
         for (first, body) in &self.graph.loops {
+            if !self.natives.keeps_return(*first) {
+                continue;
+            }
             let value = Value(self.next_name);
             self.next_name += 1;
             self.returns.insert(*first, value);
@@ -234,14 +282,111 @@ impl<'a> Placer<'a> {
 
     /// Writes the blocks in their order, so that every way is written after the
     /// block it starts in.
-    pub(crate) fn place(mut self) -> Result<BTreeMap<BlockId, Placed>, Error> {
+    pub(crate) fn place(mut self) -> Result<Placement, Error> {
         let first = self.block(BlockId(0));
         self.layouts.insert(BlockId(0), first.params.clone());
-        let mut placed = BTreeMap::new();
+        let mut blocks = BTreeMap::new();
+        let mut gas = 0;
         for id in &self.graph.order {
-            placed.insert(*id, self.place_block(*id)?);
+            let placed = self.place_block(*id)?;
+            gas += self.weight_of(*id) * placed.gas();
+            blocks.insert(*id, placed);
         }
-        Ok(placed)
+        let arrivals = self.arrivals.iter().filter(|(_, ways)| ways.len() > 1);
+        let wishes = arrivals.filter_map(|(id, ways)| Some((*id, self.wish(*id, ways)?)));
+        Ok(Placement {
+            blocks,
+            gas,
+            wishes: wishes.collect(),
+        })
+    }
+
+    /// How often a block is run, as far as it can be told: a loop turns a few
+    /// times.
+    fn weight_of(&self, id: BlockId) -> usize {
+        let depth = self.graph.depth_of(id).min(LOOPS_WEIGHED);
+        TURNS.pow(u32::try_from(depth).unwrap_or(0))
+    }
+
+    /// The order that costs the ways to a block least. Each of them proposes the
+    /// one in which it brings the values. What nobody needs any more can stay on the
+    /// stack if every way brings it: then it is dropped once, with all the rest.
+    fn wish(&self, to: BlockId, ways: &[Arrival]) -> Option<Vec<Value>> {
+        let layout = self.layouts.get(&to)?;
+        let live = self.live.before(to);
+        let is_named = |value: &Value| {
+            let is_param = self.block(to).params.contains(value);
+            is_param || live.contains(value)
+        };
+        let names: Vec<Value> = layout.iter().copied().filter(is_named).collect();
+        let is_common = |value: &&Value| ways.iter().all(|way| way.stack.slots.contains(value));
+        let brought = ways.first()?.stack.slots.iter();
+        let useless = brought.filter(is_common).filter(|value| !is_named(value));
+        let with_useless: Vec<Value> = names.iter().chain(useless).copied().collect();
+
+        let weights = ways.iter().map(|way| self.weight_of(way.from));
+        let mut ways: Vec<(usize, &Arrival)> = weights.zip(ways).collect();
+        ways.sort_by_key(|(weight, _)| Reverse(*weight));
+        let mut proposals = BTreeSet::from([layout.clone()]);
+        for names in [names, with_useless] {
+            let ways = ways.iter().take(PROPOSALS_MAX);
+            proposals.extend(ways.map(|(_, way)| self.propose(to, way, &names)));
+        }
+        let place = self.weight_of(to) * GAS_PER_LEFTOVER;
+        let mut best: Option<(usize, Vec<Value>)> = None;
+        for order in proposals {
+            let most = best.as_ref().map_or(usize::MAX, |(cost, _)| *cost);
+            let useless = order.iter().filter(|value| !is_named(value)).count();
+            if let Some(cost) =
+                self.cost_of(to, &ways, &order, most.saturating_sub(useless * place))
+            {
+                best = Some((cost + useless * place, order));
+            }
+        }
+        best.map(|(_, order)| order)
+    }
+
+    /// What it costs all the ways to bring the values in this order. None if that
+    /// is not less than the most that it may be, or cannot be done.
+    fn cost_of(
+        &self,
+        to: BlockId,
+        ways: &[(usize, &Arrival)],
+        order: &[Value],
+        most: usize,
+    ) -> Option<usize> {
+        let mut cost = 0;
+        for (weight, way) in ways {
+            let seen = self.names_on(to, way.from, order);
+            let wanted = self.wanted_at(to, &seen, &way.args);
+            let commands = way.stack.clone().arrange(self.moves, &wanted).ok()?;
+            cost += weight * commands.iter().map(gas_of).sum::<usize>();
+            if cost >= most {
+                return None;
+            }
+        }
+        Some(cost)
+    }
+
+    /// These names in the order in which the way brings them.
+    fn propose(&self, to: BlockId, way: &Arrival, names: &[Value]) -> Vec<Value> {
+        let brought = self.wanted_at(to, names, &way.args);
+        let settled = way.stack.settled(&brought);
+        let count = self.count_of(to);
+        let mut order: Vec<(Value, Value)> = names.iter().copied().zip(brought).collect();
+        order.sort_by_key(|(name, value)| {
+            let place = settled.iter().position(|slot| slot == value);
+            (Some(*name) == count, place.unwrap_or(usize::MAX))
+        });
+        order.into_iter().map(|(name, _)| name).collect()
+    }
+
+    /// The count of a loop that the machine counts itself.
+    fn count_of(&self, first: BlockId) -> Option<Value> {
+        match self.natives.of(first) {
+            Some(Native::Repeat { count, .. }) => Some(count),
+            Some(Native::Until { .. } | Native::While { .. }) | None => None,
+        }
     }
 
     fn place_block(&mut self, id: BlockId) -> Result<Placed, Error> {
@@ -253,33 +398,111 @@ impl<'a> Placer<'a> {
             stack: Stack { slots },
             steps: Vec::new(),
         };
-        // What is read after the last instruction.
-        let mut later: BTreeSet<Value> = block.exit.reads().into_iter().collect();
-        later.extend(self.hidden_in(id)?);
-        for way in block.ways() {
-            later.extend(self.live.before(way.target.block));
-            later.extend(&way.target.args);
-        }
+        let later = self.read_after(id, block)?;
         let mut reads: BTreeMap<Value, usize> = BTreeMap::new();
         for value in block.body.iter().flat_map(|inst| &inst.args) {
             *reads.entry(*value).or_default() += 1;
         }
+        let mut late = Late::default();
         for inst in &block.body {
+            if late.take_in(inst) {
+                continue;
+            }
             for value in &inst.args {
                 *reads.entry(*value).or_default() -= 1;
             }
             let is_needed = |value: Value| {
                 later.contains(&value) || reads.get(&value).is_some_and(|left| *left > 0)
             };
-            self.bring(&mut path, &inst.args, is_needed)?;
-            self.write_inst(&mut path, inst)?;
+            self.write_best(&mut path, &mut late, inst, &is_needed)?;
             path.stack.slots.extend(&inst.results);
             let clean = path.stack.clean(is_needed);
             path.steps.extend(clean.into_iter().map(Step::Command));
         }
+        for (value, inst) in late.waiting() {
+            if later.contains(&value) {
+                self.write_inst(&mut path, inst)?;
+                path.stack.slots.push(value);
+            }
+        }
         let leave = self.leave(&mut path, &block.exit)?;
         let steps = path.steps;
         Ok(Placed { steps, leave })
+    }
+
+    /// What is read after the last instruction of a block.
+    fn read_after(&self, id: BlockId, block: &Block) -> Result<BTreeSet<Value>, Error> {
+        let mut later: BTreeSet<Value> = block.exit.reads().into_iter().collect();
+        later.extend(self.hidden_in(id)?);
+        for way in block.ways() {
+            later.extend(self.live.before(way.target.block));
+            later.extend(&way.target.args);
+        }
+        Ok(later)
+    }
+
+    /// The instruction with its arguments, in the cheaper order of them if there
+    /// are two.
+    fn write_best(
+        &mut self,
+        path: &mut Path,
+        late: &mut Late<'a>,
+        inst: &Inst,
+        is_needed: &dyn Fn(Value) -> bool,
+    ) -> Result<(), Error> {
+        let mut best = (path.fork(), late.clone());
+        self.write_with_args(&mut best.0, &mut best.1, inst, is_needed)?;
+        if let (Some(op), [one, other]) = (mirrored(inst.op), inst.args.as_slice()) {
+            let turned = Inst {
+                op,
+                args: vec![*other, *one],
+                ..inst.clone()
+            };
+            let mut next = (path.fork(), late.clone());
+            self.write_with_args(&mut next.0, &mut next.1, &turned, is_needed)?;
+            if next.0.gas() < best.0.gas() {
+                best = next;
+            }
+        }
+        let (way, left) = best;
+        path.stack = way.stack;
+        path.steps.extend(way.steps);
+        *late = left;
+        Ok(())
+    }
+
+    /// Brings the arguments to the top, and pushes the constants that come last
+    /// among them right where they are wanted.
+    fn write_with_args(
+        &mut self,
+        path: &mut Path,
+        late: &mut Late<'a>,
+        inst: &Inst,
+        is_needed: &dyn Fn(Value) -> bool,
+    ) -> Result<(), Error> {
+        let (first, last) = loop {
+            // One that others read too is pushed for each of them if that is cheap.
+            let is_last = |value: &&Value| {
+                let waits = late.find(**value).is_some();
+                waits && (!is_needed(**value) || late.is_cheap(**value))
+            };
+            let count = inst.args.iter().rev().take_while(is_last).count();
+            let (first, last) = inst.args.split_at(inst.args.len() - count);
+            // One that lies deeper is put on the stack like any other value.
+            let Some((value, own)) = first.iter().find_map(|value| late.take(*value)) else {
+                break (first, last);
+            };
+            self.write_inst(path, own)?;
+            path.stack.slots.push(value);
+        };
+        self.bring(path, first, is_needed)?;
+        for value in last {
+            if let Some(own) = late.find(*value) {
+                self.write_inst(path, own)?;
+                path.stack.slots.push(*value);
+            }
+        }
+        self.write_inst(path, inst)
     }
 
     /// The registers that the loops and the handlers around a block have kept.
@@ -319,6 +542,11 @@ impl<'a> Placer<'a> {
         path.stack.slots.truncate(left);
         let step = match inst.immediates.as_slice() {
             [Immediate::Function(id)] if pushes_code(inst) => Step::Push(Code::Function(*id)),
+            [Immediate::Function(id)] if inst.op == control::CALLREF => {
+                let steps = self.call_code(*id, inst)?;
+                path.steps.extend(steps);
+                return Ok(());
+            }
             [Immediate::Function(id)] => {
                 let calls = self.call(*id, inst)?;
                 path.steps.extend(calls.into_iter().map(Step::Command));
@@ -334,6 +562,19 @@ impl<'a> Placer<'a> {
         };
         path.steps.push(step);
         Ok(())
+    }
+
+    /// Code that may empty the stack is called with no more than it takes.
+    fn call_code(&self, id: FunctionId, inst: &Inst) -> Result<Vec<Step>, Error> {
+        let callee = self.callees.get(id.0);
+        if callee.is_none_or(|callee| !callee.empties) {
+            return Ok(vec![Step::Call(id)]);
+        }
+        let calls = call_with(inst.args.len(), Some(inst.results.len()));
+        let calls = calls.ok_or(Error::StackTooDeep { function: self.id })?;
+        let push = Step::Push(Code::Function(id));
+        let calls = calls.into_iter().map(Step::Command);
+        Ok([push].into_iter().chain(calls).collect())
     }
 
     /// A number that is too great for `calldict`, or negative, goes to `c3` over
@@ -389,7 +630,7 @@ impl<'a> Placer<'a> {
             Exit::Throw { code, arg } => self.throw(path, *code, *arg),
             Exit::Unreachable => Ok(Leave::Never),
             Exit::Jump(target) => Ok(Leave::Goto(self.edge(path, target, &[])?)),
-            Exit::Branch { condition, yes, no } => self.fork(path, *condition, yes, no),
+            Exit::Branch { condition, yes, no } => self.branch(path, *condition, yes, no),
             Exit::Repeat {
                 count,
                 again,
@@ -430,6 +671,53 @@ impl<'a> Placer<'a> {
         path.stack.slots.pop();
         let yes = self.edge(path, yes, &[])?;
         let no = self.edge(path, no, &[])?;
+        Ok(Leave::Fork { yes, no })
+    }
+
+    fn branch(
+        &mut self,
+        path: &mut Path,
+        condition: Value,
+        yes: &Target,
+        no: &Target,
+    ) -> Result<Leave, Error> {
+        match self.natives.ended_by(path.block) {
+            Some((first, Native::Until { .. })) => self.until(path, condition, [yes, no], first),
+            Some((_, Native::While { .. } | Native::Repeat { .. })) | None => {
+                self.fork(path, condition, yes, no)
+            }
+        }
+    }
+
+    /// The end of a loop that looks after each turn. Both ways find the same
+    /// stack, and that is the one that the loop starts with.
+    fn until(
+        &mut self,
+        path: &mut Path,
+        condition: Value,
+        ways: [&Target; 2],
+        first: BlockId,
+    ) -> Result<Leave, Error> {
+        let turn = ways.iter().find(|way| way.block == first);
+        let turn = turn.expect("the last block of such a loop leads back");
+        let args = self.args_of(turn, &[]);
+        self.note(path, first, &args);
+        let layout = self.layouts.get(&first).cloned();
+        let layout = layout.expect("a loop is entered before it ends");
+        let mut wanted = self.wanted_at(first, &layout, &args);
+        wanted.push(condition);
+        self.arrange(path, &wanted)?;
+        path.stack.slots.pop();
+        let mut edge = |way: &Target| {
+            if way.block == first {
+                let steps = Vec::new();
+                Ok(Edge { steps, to: first })
+            } else {
+                self.edge(path, way, &[])
+            }
+        };
+        let [yes, no] = ways;
+        let (yes, no) = (edge(yes)?, edge(no)?);
         Ok(Leave::Fork { yes, no })
     }
 
@@ -549,16 +837,20 @@ impl<'a> Placer<'a> {
             .copied()
             .filter(|first| to_loops.contains(first))
             .collect();
-        let left_loop = from_loops.iter().find(|first| !to_loops.contains(first));
+        // Where the machine ends a loop, it has put back `c0` as well.
+        let ended = self.natives.ended_by(path.block).map(|(first, _)| first);
+        let mut left_loops = from_loops.iter().filter(|first| !to_loops.contains(first));
+        let left_loop = left_loops.find(|first| Some(**first) != ended);
         let left_handler = from_handlers
             .iter()
             .find(|target| !to_handlers.contains(target));
         self.put_back(&mut way, left_loop.copied(), left_handler, is_needed)?;
 
         for first in to_loops.iter().filter(|first| !from_loops.contains(first)) {
-            way.steps.push(with_register(control::PUSHCTR, 0));
-            let old_c0 = self.returns.get(first).copied();
-            way.stack.slots.extend(old_c0);
+            if let Some(old_c0) = self.returns.get(first).copied() {
+                way.steps.push(with_register(control::PUSHCTR, 0));
+                way.stack.slots.push(old_c0);
+            }
         }
         for handler in to_handlers
             .iter()
@@ -643,15 +935,19 @@ impl<'a> Placer<'a> {
 
     /// Leaves the stack as the block expects it, or tells the block how it is.
     fn meet(&mut self, way: &mut Path, to: BlockId, args: &[Value]) -> Result<(), Error> {
-        let block = self.block(to);
+        // The machine keeps the count of such a loop itself from the first turn on.
+        let count = self.count_of(to);
+        self.note(way, to, args);
         if let Some(layout) = self.layouts.get(&to) {
-            let arg_of = |name: &Value| {
-                let place = block.params.iter().position(|param| param == name);
-                place.and_then(|place| args.get(place)).copied()
-            };
-            let wanted = layout.iter().map(|name| arg_of(name).unwrap_or(*name));
-            let wanted: Vec<Value> = wanted.collect();
+            let seen = self.names_on(to, way.block, layout);
+            let wanted = self.wanted_at(to, &seen, args);
             return self.arrange(way, &wanted);
+        }
+        if let Some(wish) = self.wishes.get(&to) {
+            let wanted = self.wanted_at(to, wish, args);
+            self.arrange(way, &wanted)?;
+            self.layouts.insert(to, wish.clone());
+            return Ok(());
         }
         let mut layout = self.first_layout(way, to, args);
         let old_c0 = self.returns.get(&to);
@@ -660,10 +956,46 @@ impl<'a> Placer<'a> {
             // out. The value that was there takes the place of it.
             layout.swap(0, place);
         }
+        if let Some(place) = layout.iter().position(|(name, _)| Some(*name) == count) {
+            let count = layout.remove(place);
+            layout.push(count);
+        }
         let (names, wanted): (Vec<Value>, Vec<Value>) = layout.into_iter().unzip();
         self.arrange(way, &wanted)?;
         self.layouts.insert(to, names);
         Ok(())
+    }
+
+    /// Remembers how the stack comes to a block where ways meet.
+    fn note(&mut self, way: &Path, to: BlockId, args: &[Value]) {
+        if !self.graph.is_reached_once(to) {
+            self.arrivals.entry(to).or_default().push(Arrival {
+                from: way.block,
+                stack: way.stack.clone(),
+                args: args.to_vec(),
+            });
+        }
+    }
+
+    /// The names that a way has to bring. What is left of a count is not among
+    /// them: the machine holds it from the first turn on.
+    fn names_on(&self, to: BlockId, from: BlockId, names: &[Value]) -> Vec<Value> {
+        let body = self.graph.loops.get(&to);
+        let is_turn = body.is_some_and(|body| body.contains(&from));
+        let count = self.count_of(to).filter(|_| is_turn);
+        let brought = names.iter().filter(|name| Some(**name) != count);
+        brought.copied().collect()
+    }
+
+    /// What has to lie where the block expects these names.
+    fn wanted_at(&self, to: BlockId, names: &[Value], args: &[Value]) -> Vec<Value> {
+        let params = &self.block(to).params;
+        let arg_of = |name: &Value| {
+            let place = params.iter().position(|param| param == name);
+            place.and_then(|place| args.get(place)).copied()
+        };
+        let wanted = names.iter().map(|name| arg_of(name).unwrap_or(*name));
+        wanted.collect()
     }
 
     /// The values in the order in which they lie now, each with the name by
@@ -673,10 +1005,21 @@ impl<'a> Placer<'a> {
         // If no other way leads there, what is not needed is dropped later.
         let is_only = self.graph.is_reached_once(to);
         let params = self.block(to).params.iter().copied();
-        let mut left: Vec<(Value, Value)> = params.zip(args.iter().copied()).collect();
+        let left = params.zip(args.iter().copied());
+        let mut left: Vec<(Value, Value)> = left
+            .filter(|(name, _)| !self.natives.hides(*name))
+            .collect();
         let mut seen = BTreeSet::new();
         let mut layout = Vec::new();
-        for slot in &way.stack.slots {
+        let slots = if is_only {
+            way.stack.slots.clone()
+        } else {
+            let args = left.iter().map(|(_, arg)| *arg);
+            let wanted = live.iter().copied().chain(args);
+            let wanted = wanted.filter(|value| way.stack.slots.contains(value));
+            way.stack.settled(&wanted.collect::<Vec<Value>>())
+        };
+        for slot in &slots {
             if live.contains(slot) && seen.insert(*slot) {
                 layout.push((*slot, *slot));
             } else if let Some(place) = left.iter().position(|(_, arg)| arg == slot) {
@@ -700,6 +1043,12 @@ impl<'a> Placer<'a> {
         let later = self.needed_on(path.block, &[again, after])?;
         self.bring(path, &[count], |value| later.contains(&value))?;
         path.stack.slots.pop();
+        if self.natives.of(path.block).is_some() {
+            let left = self.new_name();
+            let yes = self.edge(path, again, &[left])?;
+            let no = self.edge(path, after, &[])?;
+            return Ok(Leave::Fork { yes, no });
+        }
         path.steps.push(plain(moves_of::DUP));
         path.steps.push(with_number(arithmetic::GTINT, 0));
         let is_checked = self.checked.contains(&count);
@@ -745,6 +1094,18 @@ impl<'a> Placer<'a> {
     }
 }
 
+impl Placed {
+    fn gas(&self) -> usize {
+        let ways: Vec<&Edge> = match &self.leave {
+            Leave::Return | Leave::Never => vec![],
+            Leave::Goto(edge) => vec![edge],
+            Leave::Fork { yes, no } => vec![yes, no],
+        };
+        let steps = ways.into_iter().flat_map(|edge| &edge.steps);
+        gas_of_steps(self.steps.iter().chain(steps))
+    }
+}
+
 impl Path {
     /// The same stack for a way of its own.
     fn fork(&self) -> Self {
@@ -754,6 +1115,19 @@ impl Path {
             steps: Vec::new(),
         }
     }
+
+    fn gas(&self) -> usize {
+        gas_of_steps(self.steps.iter())
+    }
+}
+
+fn gas_of_steps<'s>(steps: impl Iterator<Item = &'s Step>) -> usize {
+    let gas = steps.map(|step| match step {
+        Step::Command(command) => gas_of(command),
+        // It is the same however long the code is.
+        Step::Push(_) | Step::Call(_) => GAS_PER_COMMAND,
+    });
+    gas.sum()
 }
 
 /// Does some steps before those of a way.

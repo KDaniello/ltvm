@@ -26,17 +26,19 @@ use alloc::{
     vec::Vec,
 };
 
-use ltvm::BlockId;
-use ltvm_asm::{Body, BodyId, Command, End, Op, Operand, cell, control};
+use ltvm::{BlockId, FunctionId};
+use ltvm_asm::{Body, BodyId, Command, End, Op, Operand, arithmetic, cell, control};
 
 use crate::{
+    command::goes_on,
     graph::Graph,
+    native::{Native, Natives},
     place::{Code, Edge, Leave, Placed, Step},
 };
 
 /// A block no longer than this is written anew wherever it is needed. To load
 /// a cell costs 100, and to run a bit of code costs 1.
-const COPIED_BITS_MAX: usize = 100;
+pub(crate) const COPIED_BITS_MAX: usize = 100;
 /// A `pushcont` costs the same however much code it carries, and code in a cell
 /// of its own costs 100 more when it runs. So all is carried that fits into
 /// one cell with the code around it.
@@ -49,7 +51,9 @@ pub(crate) struct Bodies {
     pub(crate) list: Vec<Body>,
     /// How long each of them is, with all the code that it carries.
     bits: Vec<usize>,
-    /// The first bodies are the functions, by their numbers.
+    /// How long each function may be to stand where it is called. The first bodies
+    /// are the functions, by their numbers.
+    standing: Vec<usize>,
     empty: Option<BodyId>,
 }
 
@@ -62,10 +66,13 @@ struct Piece {
     bits: usize,
     /// How many of them lie in the cell that the code starts in.
     cell_bits: usize,
+    /// Whether it is an arm that few turns of a loop come to.
+    is_rare: bool,
 }
 
 struct Shaper<'a> {
     graph: &'a Graph,
+    natives: &'a Natives,
     placed: &'a BTreeMap<BlockId, Placed>,
     bodies: &'a mut Bodies,
     /// For each fork whose arms come back, the block where they meet.
@@ -79,24 +86,55 @@ struct Shaper<'a> {
 }
 
 impl Bodies {
-    /// Keeps places for so many functions.
-    pub(crate) fn new(functions: usize) -> Self {
+    /// Keeps a place for each function. It is told how long each may be to stand
+    /// where it is called.
+    pub(crate) fn new(standing: Vec<usize>) -> Self {
         let body = Body {
             commands: vec![],
             end: End::Finished,
         };
         Self {
-            list: vec![body; functions],
-            bits: vec![0; functions],
+            list: vec![body; standing.len()],
+            bits: vec![0; standing.len()],
+            standing,
             empty: None,
         }
     }
 
     pub(crate) fn add(&mut self, body: Body) -> BodyId {
-        let bits = body.commands.iter().map(|command| self.bits_of(command));
-        self.bits.push(bits.sum());
+        self.bits.push(self.length_of(&body));
         self.list.push(body);
         BodyId(self.list.len() - 1)
+    }
+
+    /// Puts the body of a function to its place.
+    pub(crate) fn set(&mut self, FunctionId(id): FunctionId, body: Body) {
+        let length = self.length_of(&body);
+        if let (Some(bits), Some(own)) = (self.bits.get_mut(id), self.list.get_mut(id)) {
+            *bits = length;
+            *own = body;
+        }
+    }
+
+    fn length_of(&self, body: &Body) -> usize {
+        let bits = body.commands.iter().map(|command| self.bits_of(command));
+        bits.sum()
+    }
+
+    /// Whether a function can stand where it is called, if there is room for so many
+    /// bits. A short one always can.
+    fn can_stand(&self, id: BodyId, room: usize) -> bool {
+        let is_whole = |body: &Body| body.end == End::Finished && !body.commands.is_empty();
+        let bits = self.bits.get(id.0).copied().unwrap_or(usize::MAX);
+        let most = self.standing.get(id.0).copied().unwrap_or(0);
+        let has_room = bits <= COPIED_BITS_MAX || bits <= most.min(room);
+        has_room && self.list.get(id.0).is_some_and(is_whole)
+    }
+
+    /// Its commands, if they need not know that it was called.
+    fn plain(&self, id: BodyId) -> Option<&[Command]> {
+        let commands = self.list.get(id.0)?.commands.as_slice();
+        commands.iter().all(goes_on).then_some(commands)
     }
 
     /// The bits of a command and of the code in it.
@@ -178,6 +216,9 @@ impl Shaper<'_> {
         let Leave::Fork { yes, no } = &self.placed.get(&id)?.leave else {
             return None;
         };
+        if self.natives.ended_by(id).is_some() {
+            return None;
+        }
         let candidates = self.graph.order.iter().filter(|block| {
             let before = self.graph.before.get(block).map_or(0, Vec::len);
             before > 1 && self.graph.dominator.get(block) == Some(&id)
@@ -211,15 +252,28 @@ impl Shaper<'_> {
     }
 
     /// Whether the code ends soon after this block starts. Then each arm does it
-    /// on its own, and none has to come back.
+    /// on its own, and none has to come back. A turn of a loop ends like a
+    /// function.
     fn is_short_end(&self, id: BlockId) -> bool {
         self.placed.get(&id).is_some_and(|placed| {
-            let bits = placed.steps.iter().map(|step| match step {
+            let nothing: &[Step] = &[];
+            let last = match &placed.leave {
+                Leave::Return | Leave::Never => Some(nothing),
+                Leave::Goto(edge) => {
+                    let is_loop = self.graph.loops.contains_key(&edge.to);
+                    let is_turn = is_loop && self.graph.is_back(id, edge.to);
+                    is_turn.then_some(edge.steps.as_slice())
+                }
+                Leave::Fork { .. } => self.natives.ended_by(id).map(|_| nothing),
+            };
+            let bits = |step: &Step| match step {
                 Step::Command(command) => command.bits(),
-                Step::Push(_) => COPIED_BITS_MAX,
-            });
-            let is_end = matches!(placed.leave, Leave::Return | Leave::Never);
-            is_end && bits.sum::<usize>() <= COPIED_BITS_MAX
+                Step::Push(_) | Step::Call(_) => COPIED_BITS_MAX,
+            };
+            last.is_some_and(|last| {
+                let bits = placed.steps.iter().chain(last).map(bits);
+                bits.sum::<usize>() <= COPIED_BITS_MAX
+            })
         })
     }
 
@@ -239,12 +293,24 @@ impl Shaper<'_> {
 
     fn write_block(&mut self, id: BlockId) -> Piece {
         let placed = self.placed.get(&id).expect("every block is placed");
+        let ended = self.natives.ended_by(id);
+        let mut steps = placed.steps.as_slice();
         let mut piece = match &placed.leave {
             Leave::Return | Leave::Never => Piece::default(),
             Leave::Goto(edge) => self.write_way(id, edge),
-            Leave::Fork { yes, no } => self.write_fork(id, yes, no),
+            Leave::Fork { yes, no } => match ended {
+                Some((first, native)) => {
+                    let is_right = is_right_way(self.graph, first, native, yes);
+                    let mut piece = Piece::default();
+                    if !is_right {
+                        steps = self.put_opposite(&mut piece, steps);
+                    }
+                    piece
+                }
+                None => self.write_fork(id, yes, no),
+            },
         };
-        self.put_all(&mut piece, &placed.steps);
+        self.put_all(&mut piece, steps);
         piece
     }
 
@@ -260,7 +326,28 @@ impl Shaper<'_> {
                     };
                     self.put(piece, with_code(cell::PUSHCONT_SHORT, body));
                 }
+                Step::Call(FunctionId(id)) => self.put_call(piece, BodyId(*id)),
             }
+        }
+    }
+
+    /// The function stands where it is called, or lies in a cell of its own. To
+    /// begin the next cell costs less than that, so the first way needs no room.
+    fn put_call(&self, piece: &mut Piece, body: BodyId) {
+        if let Some(commands) = self.bodies.plain(body)
+            && self.bodies.can_stand(body, usize::MAX)
+        {
+            for command in commands.iter().rev() {
+                self.put(piece, command.clone());
+            }
+        } else if self
+            .bodies
+            .can_stand(body, CELL_BITS.saturating_sub(piece.cell_bits))
+        {
+            self.put(piece, bare(control::EXECUTE));
+            self.put(piece, with_code(cell::PUSHCONT_SHORT, body));
+        } else {
+            self.put(piece, with_code(control::CALLREF, body));
         }
     }
 
@@ -276,6 +363,9 @@ impl Shaper<'_> {
         let is_turn = is_loop && self.graph.is_back(from, to);
         if is_turn || self.return_on_way(from, to) == Some(to) {
             return Piece::default();
+        }
+        if let Some(native) = self.natives.of(to) {
+            return self.write_native(to, native);
         }
         if is_loop {
             let body = self.cell_of(to);
@@ -298,6 +388,63 @@ impl Shaper<'_> {
             next: Some(self.cell_of(to)),
             ..Piece::default()
         }
+    }
+
+    /// A loop that ends by itself, and what comes after it.
+    fn write_native(&mut self, first: BlockId, native: Native) -> Piece {
+        let end = match native {
+            Native::Repeat { .. } => first,
+            Native::Until { end } | Native::While { end } => end,
+        };
+        let placed = self.placed;
+        let leave = placed.get(&end).map(|placed| &placed.leave);
+        let Some(Leave::Fork { yes, no }) = leave else {
+            unreachable!("the end of such a loop has two ways");
+        };
+        let is_inside = |way: &Edge| {
+            let body = self.graph.loops.get(&first);
+            body.is_some_and(|body| body.contains(&way.to))
+        };
+        let (stay, leave) = if is_inside(yes) { (yes, no) } else { (no, yes) };
+        let mut piece = self.write_way(end, leave);
+        let (op, codes) = match native {
+            Native::Repeat { .. } => (control::REPEAT, vec![self.write_way(end, stay)]),
+            Native::Until { .. } => (control::UNTIL, vec![self.take(first)]),
+            Native::While { .. } => {
+                let turn = self.write_way(end, stay);
+                (control::WHILE, vec![turn, self.take(first)])
+            }
+        };
+        self.put(&mut piece, bare(op));
+        for code in codes {
+            let body = self.bodies.add(code.into_body());
+            self.put(&mut piece, with_code(self.form_of(body), body));
+        }
+        if matches!(native, Native::Repeat { .. })
+            && let Some(own) = placed.get(&first)
+        {
+            self.put_all(&mut piece, &own.steps);
+        }
+        piece
+    }
+
+    /// The code from a block on, which nothing else leads to.
+    fn take(&mut self, id: BlockId) -> Piece {
+        let piece = self.pieces.remove(&id);
+        piece.expect("what is led to is written before")
+    }
+
+    /// Makes the number on top tell the opposite. If a comparison has just given
+    /// it, the opposite one takes its place.
+    fn put_opposite<'s>(&self, piece: &mut Piece, steps: &'s [Step]) -> &'s [Step] {
+        if let Some((Step::Command(last), before)) = steps.split_last()
+            && let Some(other) = opposite(last)
+        {
+            self.put(piece, other);
+            return before;
+        }
+        self.put(piece, equals_zero());
+        steps
     }
 
     /// What `c0` holds on the way between two blocks, after the loops that are
@@ -350,26 +497,28 @@ impl Shaper<'_> {
     }
 
     fn write_fork(&mut self, id: BlockId, yes: &Edge, no: &Edge) -> Piece {
-        let yes = self.write_way(id, yes);
-        let no = self.write_way(id, no);
+        let mut write_arm = |way: &Edge| Piece {
+            is_rare: self.graph.rare.contains_key(&way.to),
+            ..self.write_way(id, way)
+        };
+        let (yes, no) = (write_arm(yes), write_arm(no));
         if let Some(meeting) = self.meetings.get(&id).copied() {
             let mut piece = self.pieces.remove(&meeting).unwrap_or_default();
             self.put_arms(&mut piece, yes, no);
             return piece;
         }
         // One arm is run by a jump, and the code goes on with the other.
-        let forms = if no.bits < yes.bits {
-            [control::IFNOTRET, control::IFNOTJMP, control::IFNOTJMPREF]
+        let is_no_first = no.is_rare || !yes.is_rare && no.bits < yes.bits;
+        let (arm, mut rest, forms) = if is_no_first {
+            let forms = [control::IFNOTRET, control::IFNOTJMP, control::IFNOTJMPREF];
+            (no, yes, forms)
         } else {
-            [control::IFRET, control::IFJMP, control::IFJMPREF]
+            let forms = [control::IFRET, control::IFJMP, control::IFJMPREF];
+            (yes, no, forms)
         };
-        let (short, mut long) = if no.bits < yes.bits {
-            (no, yes)
-        } else {
-            (yes, no)
-        };
-        self.put_arm(&mut long, short, &forms);
-        long
+        rest.is_rare = false;
+        self.put_arm(&mut rest, arm, &forms);
+        rest
     }
 
     /// Calls one arm or the other. Both come back.
@@ -386,10 +535,9 @@ impl Shaper<'_> {
             );
             return;
         }
-        let room = CELL_BITS.saturating_sub(piece.cell_bits);
-        let no_is_short = no.bits <= room;
-        let room = if no_is_short { room - no.bits } else { room };
-        let yes_is_short = yes.bits <= room;
+        let no_is_short = no.bits <= room_for(&no, piece.cell_bits);
+        let carried = if no_is_short { no.bits } else { 0 };
+        let yes_is_short = yes.bits <= room_for(&yes, piece.cell_bits + carried);
         let yes = self.bodies.add(yes.into_body());
         let no = self.bodies.add(no.into_body());
         let carry = |body| with_code(cell::PUSHCONT_SHORT, body);
@@ -416,7 +564,7 @@ impl Shaper<'_> {
             self.put(piece, bare(empty));
             return;
         }
-        let is_short = arm.bits + piece.cell_bits <= CELL_BITS;
+        let is_short = arm.bits <= room_for(&arm, piece.cell_bits);
         let body = self.bodies.add(arm.into_body());
         if is_short {
             self.put(piece, bare(carried));
@@ -430,11 +578,13 @@ impl Shaper<'_> {
 /// Writes the code of a function.
 pub(crate) fn shape(
     graph: &Graph,
+    natives: &Natives,
     placed: &BTreeMap<BlockId, Placed>,
     bodies: &mut Bodies,
 ) -> Body {
     let mut shaper = Shaper {
         graph,
+        natives,
         placed,
         bodies,
         meetings: BTreeMap::new(),
@@ -449,6 +599,58 @@ pub(crate) fn shape(
     }
     let first = shaper.pieces.remove(&BlockId(0)).unwrap_or_default();
     first.into_body()
+}
+
+/// How long an arm of a fork may be to stand right there, in a cell that holds so
+/// much already. A short one always may: then the cell ends a little earlier, and a
+/// cell of its own would cost the arm more than all its code. A long one that is
+/// rarely run never may: to go past a reference costs less than past its code.
+fn room_for(arm: &Piece, cell_bits: usize) -> usize {
+    if arm.is_rare {
+        return COPIED_BITS_MAX;
+    }
+    CELL_BITS.saturating_sub(cell_bits).max(COPIED_BITS_MAX)
+}
+
+/// Whether the machine does what is meant if the number on top is not zero:
+/// `UNTIL` ends then, and `WHILE` goes on. `REPEAT` takes no such number.
+fn is_right_way(graph: &Graph, first: BlockId, native: Native, yes: &Edge) -> bool {
+    let body = graph.loops.get(&first);
+    let stays = body.is_some_and(|body| body.contains(&yes.to));
+    match native {
+        Native::Repeat { .. } => true,
+        Native::Until { .. } => !stays,
+        Native::While { .. } => stays,
+    }
+}
+
+/// The comparison that gives zero where this one does not.
+fn opposite(command: &Command) -> Option<Command> {
+    const PAIRS: [(Op, Op); 4] = [
+        (arithmetic::EQUAL, arithmetic::NEQ),
+        (arithmetic::EQINT, arithmetic::NEQINT),
+        (arithmetic::LESS, arithmetic::GEQ),
+        (arithmetic::GREATER, arithmetic::LEQ),
+    ];
+    let other = PAIRS.iter().find_map(|(one, other)| {
+        if command.op == *one {
+            Some(*other)
+        } else {
+            (command.op == *other).then_some(*one)
+        }
+    })?;
+    let operands = command.operands.clone();
+    Some(Command {
+        op: other,
+        operands,
+    })
+}
+
+fn equals_zero() -> Command {
+    Command {
+        op: arithmetic::EQINT,
+        operands: vec![Operand::Number(0.into())],
+    }
 }
 
 fn bare(op: Op) -> Command {

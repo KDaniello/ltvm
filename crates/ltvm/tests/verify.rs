@@ -536,34 +536,46 @@ fn a_count_on_the_stack_is_a_number_that_is_known() {
 
 #[test]
 fn a_call_fits_the_function_it_names() {
-    let op = control::CALLDICT;
-    let found = after(|draft| draft.functions[1].blocks[0].params.push(Value(2)));
-    let rule = Rule::WrongArgs {
-        op,
-        wants: 3,
-        gets: 2,
-    };
-    assert_eq!(found, one(at_inst(0, 1), rule));
+    let mut by_code = right();
+    by_code.functions[0].blocks[0].body[1].op = control::CALLREF;
+    assert!(by_code.verify().is_ok());
 
-    let found = after(|draft| {
-        draft.functions[1].blocks[0].exit = Exit::Return(values(&[1, 0, 0]));
-    });
-    let rule = Rule::WrongResults {
-        op,
-        gives: 3,
-        named: 2,
-    };
-    assert_eq!(found, one(at_inst(0, 1), rule));
+    for op in [control::CALLDICT, control::CALLREF] {
+        let after = |change: fn(&mut Draft)| {
+            after(|draft| {
+                draft.functions[0].blocks[0].body[1].op = op;
+                change(draft);
+            })
+        };
+        let found = after(|draft| draft.functions[1].blocks[0].params.push(Value(2)));
+        let rule = Rule::WrongArgs {
+            op,
+            wants: 3,
+            gets: 2,
+        };
+        assert_eq!(found, one(at_inst(0, 1), rule));
 
-    let found = after(|draft| {
-        draft.functions[1].blocks[0].exit = Exit::ReturnAlt(values(&[1, 0]));
-    });
-    let rule = Rule::NotCallable(FunctionId(1));
-    assert_eq!(found, one(at_inst(0, 1), rule));
+        let found = after(|draft| {
+            draft.functions[1].blocks[0].exit = Exit::Return(values(&[1, 0, 0]));
+        });
+        let rule = Rule::WrongResults {
+            op,
+            gives: 3,
+            named: 2,
+        };
+        assert_eq!(found, one(at_inst(0, 1), rule));
 
-    let found = after(|draft| draft.functions[0].blocks[0].body[1].immediates = vec![number(5)]);
-    let rule = Rule::WrongImmediate { op, index: 0 };
-    assert_eq!(found, one(at_inst(0, 1), rule));
+        let found = after(|draft| {
+            draft.functions[1].blocks[0].exit = Exit::ReturnAlt(values(&[1, 0]));
+        });
+        let rule = Rule::NotCallable(FunctionId(1));
+        assert_eq!(found, one(at_inst(0, 1), rule));
+
+        let found =
+            after(|draft| draft.functions[0].blocks[0].body[1].immediates = vec![number(5)]);
+        let rule = Rule::WrongImmediate { op, index: 0 };
+        assert_eq!(found, one(at_inst(0, 1), rule));
+    }
 }
 
 #[test]

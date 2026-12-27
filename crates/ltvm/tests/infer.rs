@@ -217,7 +217,7 @@ fn a_function_gets_and_gives_what_goes_through_the_calls() {
         "fn f1 = method 0 {
         b0(v0, v1, v2, v3):
             v4 = calldict v2, f2
-            v5 = calldict v3, f2
+            v5 = callref v3, f2
             return
         }
         fn f2 = method 7 {

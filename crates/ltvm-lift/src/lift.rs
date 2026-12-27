@@ -248,9 +248,9 @@ fn lift_blocks(
     params: usize,
 ) -> Result<(Vec<Block>, Vec<Leg>), Halt> {
     let state = first_state(contract, id, params);
-    sketch.target(state);
+    sketch.target(&state);
     let (mut blocks, mut legs) = (Vec::new(), Vec::new());
-    while let Some(state) = sketch.state(BlockId(blocks.len())).cloned() {
+    while let Some(state) = sketch.state(BlockId(blocks.len())) {
         let (block, commands) = Path::new(contract, sketch, state).block()?;
         legs.push(Leg::new(&block, commands));
         blocks.push(block);

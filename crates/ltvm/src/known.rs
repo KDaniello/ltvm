@@ -33,33 +33,36 @@ impl Known {
     /// With one condition more, and all that follows from it. None if it can
     /// never be so.
     pub(crate) fn with(&self, pool: &Pool, condition: Condition) -> Option<Self> {
-        let mut all: Vec<Condition> = self.0.to_vec();
-        for own in implied(pool, condition) {
-            if let Term::Number(number) = pool.term(own.term) {
-                if (*number == Int::from(0)) != own.is_zero {
-                    return None;
-                }
-            } else if let Err(place) = all.binary_search(&own) {
-                all.insert(place, own);
+        let mut new = implied(pool, condition);
+        for own in &new {
+            if let Term::Number(number) = pool.term(own.term)
+                && (*number == Int::from(0)) != own.is_zero
+            {
+                return None;
             }
         }
-        Some(if all.len() == self.0.len() {
-            self.clone()
-        } else {
-            Self(all.into())
-        })
+        new.retain(|own| {
+            let is_number = matches!(pool.term(own.term), Term::Number(_));
+            !is_number && self.0.binary_search(own).is_err()
+        });
+        if new.is_empty() {
+            return Some(self.clone());
+        }
+        new.extend(self.0.iter());
+        new.sort_unstable();
+        Some(Self(new.into()))
     }
 
     /// What holds on every one of several ways.
-    pub(crate) fn common(ways: &[Self]) -> Self {
-        let Some((first, others)) = ways.split_first() else {
+    pub(crate) fn common<'a>(mut ways: impl Iterator<Item = &'a Self> + Clone) -> Self {
+        let Some(first) = ways.next() else {
             return Self::nothing();
         };
-        if others.iter().all(|other| Rc::ptr_eq(&other.0, &first.0)) {
+        if ways.clone().all(|other| Rc::ptr_eq(&other.0, &first.0)) {
             return first.clone();
         }
         let is_common = |own: &&Condition| {
-            let mut others = others.iter();
+            let mut others = ways.clone();
             others.all(|other| other.0.binary_search(own).is_ok())
         };
         Self(first.0.iter().filter(is_common).copied().collect())

@@ -37,8 +37,10 @@ pub fn skip_cells(module: Module, version: Version) -> Draft {
     }
     for function in &mut draft.functions {
         let needless = find_needless(&function.blocks);
-        for block in &mut function.blocks {
-            replace(block, &needless);
+        if !needless.is_empty() {
+            for block in &mut function.blocks {
+                replace(block, &needless);
+            }
         }
         hash_builders(function);
     }
@@ -47,6 +49,10 @@ pub fn skip_cells(module: Module, version: Version) -> Draft {
 
 /// Each cell that can be left out, and the builder that it is made of.
 fn find_needless(blocks: &[Block]) -> BTreeMap<Value, Value> {
+    let mut insts = blocks.iter().flat_map(|block| &block.body);
+    if !insts.any(|inst| inst.op == cell::ENDC) {
+        return BTreeMap::new();
+    }
     let mut kept: BTreeSet<Value> = BTreeSet::new();
     let mut made: BTreeMap<Value, Value> = BTreeMap::new();
     let mut read: BTreeSet<Value> = BTreeSet::new();
@@ -96,6 +102,9 @@ fn replace(block: &mut Block, needless: &BTreeMap<Value, Value>) {
 fn hash_builders(function: &mut Function) {
     let insts = function.blocks.iter().flat_map(|block| &block.body);
     let count = insts.filter(|inst| inst.op == crypto::HASHSU).count();
+    if count == 0 {
+        return;
+    }
     let mut code = Editor::new(function);
     let spare: Vec<[Value; 2]> = (0..count).map(|_| code.new_values()).collect();
     let mut spare = spare.into_iter();

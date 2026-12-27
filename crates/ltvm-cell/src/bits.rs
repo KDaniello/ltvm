@@ -61,20 +61,30 @@ impl Bits {
     /// than 64 may be written at once, and the number must fit.
     pub fn append(&mut self, number: u64, count: usize) {
         assert!(count <= 64, "a number has no more than 64 bits");
-        for place in (0..count).rev() {
-            let room = 7 - self.count % 8;
-            if room == 7 {
+        let mut left = count;
+        while left > 0 {
+            let room = 8 - self.count % 8;
+            if room == 8 {
                 self.bytes.push(0);
             }
-            let bit = u8::from(number >> place & 1 == 1);
+            let taken = left.min(room);
+            left -= taken;
+            let part = number >> left & ((1 << taken) - 1);
+            let part = u8::try_from(part).expect("no more than a byte was taken");
             let last = self.bytes.last_mut().expect("there is room for a bit");
-            *last |= bit << room;
-            self.count += 1;
+            *last |= part << (room - taken);
+            self.count += taken;
         }
     }
 
     /// Writes other bits at the end.
     pub fn extend(&mut self, other: &Self) {
+        self.bytes.reserve(other.bytes.len());
+        if self.count.is_multiple_of(8) {
+            self.bytes.extend(&other.bytes);
+            self.count += other.count;
+            return;
+        }
         let mut left = other.count;
         for byte in &other.bytes {
             let present = left.min(8);

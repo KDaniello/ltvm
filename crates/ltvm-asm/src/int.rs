@@ -116,13 +116,19 @@ impl Int {
 
     /// The lowest bits, so many of them, in pieces from the highest.
     pub(crate) fn pieces(self, bits: u32) -> impl Iterator<Item = (u64, usize)> {
-        let words = self.words.into_iter().zip((0..).step_by(64));
-        let pieces = words.filter_map(move |(word, start)| {
+        let [first, second, third, fourth, last] = self.words;
+        let words = [
+            (last, 256),
+            (fourth, 192),
+            (third, 128),
+            (second, 64),
+            (first, 0),
+        ];
+        words.into_iter().filter_map(move |(word, start)| {
             let count = bits.checked_sub(start)?.min(u64::BITS);
             let piece = word & u64::MAX.unbounded_shr(u64::BITS - count);
             Some((piece, usize::try_from(count).expect("64 bits are few")))
-        });
-        pieces.collect::<Vec<_>>().into_iter().rev()
+        })
     }
 
     /// The number without its sign.
@@ -165,6 +171,9 @@ impl PartialOrd for Int {
 
 impl fmt::Display for Int {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(short) = self.to_i64() {
+            return fmt::Display::fmt(&short, out);
+        }
         let mut rest = self.magnitude();
         let mut chunks = Vec::new();
         while rest != [0; WORDS] {

@@ -17,6 +17,8 @@ mod native;
 mod place;
 mod shape;
 mod stack;
+mod subject;
+mod trace;
 
 pub use emit::emit;
 pub use error::Error;

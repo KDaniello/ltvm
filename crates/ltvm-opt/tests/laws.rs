@@ -4,7 +4,7 @@
 //! through is a right module, though no compiler would write it, and a pass must keep
 //! it so.
 
-use ltvm::{Draft, Module};
+use ltvm::{Block, CallId, Draft, FunctionId, Module, Terms, Types, Value};
 use ltvm_asm::Version;
 use ltvm_emit::emit;
 use ltvm_fixtures::{contracts, look_at_spoiled};
@@ -51,6 +51,55 @@ fn a_pass_finds_nothing_more_the_second_time() {
             assert_eq!(twice, *once.draft(), "{name}, {pass}");
         }
     });
+}
+
+/// The same module with other names in the same order.
+fn renamed(module: &Module, name: impl Fn(u32) -> u32) -> Module {
+    let mut draft = module.draft().clone();
+    let change = |value: &mut Value| value.0 = name(value.0);
+    for block in draft.functions.iter_mut().flat_map(|own| &mut own.blocks) {
+        block.params.iter_mut().for_each(change);
+        for inst in &mut block.body {
+            inst.args.iter_mut().for_each(change);
+            inst.results.iter_mut().for_each(change);
+        }
+        block.exit.reads_mut().into_iter().for_each(change);
+        for way in block.ways_mut() {
+            way.target.args.iter_mut().for_each(change);
+        }
+    }
+    draft.verify().expect("a name means nothing")
+}
+
+/// The type of each value, and its formula in each chain of calls.
+fn told(module: &Module) -> Vec<String> {
+    let (types, terms) = (Types::find(module), Terms::find(module));
+    let mut told = Vec::new();
+    for (place, function) in module.draft().functions.iter().enumerate() {
+        let id = FunctionId(place);
+        let values: Vec<Value> = function.blocks.iter().flat_map(Block::makes).collect();
+        told.extend(values.iter().map(|own| types.of(id, *own).to_string()));
+        let calls = (0..).map(CallId).zip(terms.calls());
+        for (call, _) in calls.filter(|(_, call)| call.function == id) {
+            let texts = values.iter().map(|own| terms.text(terms.of(call, *own)));
+            told.extend(texts);
+        }
+    }
+    told
+}
+
+#[test]
+fn how_great_the_names_are_changes_nothing() {
+    for (name, draft) in contracts() {
+        let module = draft.verify().expect("what is lifted is right");
+        // With great gaps between the names, a list with a place for each of them would
+        // not fit into any memory.
+        let great = renamed(&module, |own| 20_000 * own + 7);
+        assert_eq!(told(&great), told(&module), "{name}");
+        assert_eq!(emit(&great), emit(&module), "{name}");
+        let [great, usual] = [great, module].map(|module| emit(&optimize(module, NOW)));
+        assert_eq!(great, usual, "{name}");
+    }
 }
 
 #[test]

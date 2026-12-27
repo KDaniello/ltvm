@@ -97,7 +97,7 @@ impl Path<'_, '_> {
         self.check_depth()?;
         let rest = self.state.stack.slots().to_vec();
         let kind = Kind::Rest {
-            code: self.next,
+            code: self.next(),
             start: self.state.kept.len(),
             slots: rest.len(),
             below: self.state.below,

@@ -41,7 +41,7 @@ const GROUPS: &[&[Op]] = &[
 ];
 const COUNT: usize = count();
 /// Every instruction in the order of codes.
-static SORTED: [&Op; COUNT] = sorted();
+static SORTED: [Op; COUNT] = sorted();
 
 /// Every instruction, group after group.
 pub fn all() -> impl Iterator<Item = Op> {
@@ -51,7 +51,7 @@ pub fn all() -> impl Iterator<Item = Op> {
 /// The instruction that these 24 bits open, by halving the list.
 pub(crate) fn find(window: u32) -> Option<Op> {
     let after = SORTED.partition_point(|op| *op.codes().start() <= window);
-    let op = **SORTED.get(after.checked_sub(1)?)?;
+    let op = *SORTED.get(after.checked_sub(1)?)?;
     op.codes().contains(&window).then_some(op)
 }
 
@@ -70,8 +70,8 @@ const fn count() -> usize {
     clippy::indexing_slicing,
     reason = "the compiler runs it, so a wrong index does not compile"
 )]
-const fn sorted() -> [&'static Op; COUNT] {
-    let mut ops = [&stack::NOP; COUNT];
+const fn sorted() -> [Op; COUNT] {
+    let mut ops = [stack::NOP; COUNT];
     let mut taken = 0;
     let mut groups = GROUPS;
     while let Some((group, after)) = groups.split_first() {
@@ -82,7 +82,7 @@ const fn sorted() -> [&'static Op; COUNT] {
                 ops[place] = ops[place - 1];
                 place -= 1;
             }
-            ops[place] = op;
+            ops[place] = *op;
             taken += 1;
             rest = others;
         }

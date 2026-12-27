@@ -9,6 +9,7 @@
 //! missing. The function is then lifted again with so many more parameters.
 
 use alloc::vec::Vec;
+use core::mem::take;
 
 use ltvm::Value;
 use ltvm_asm::{Move, Operand, reach, shuffle};
@@ -36,18 +37,23 @@ pub(crate) struct Stack {
     lacked: usize,
 }
 
-impl Slot {
-    pub(crate) fn value_mut(&mut self) -> Option<&mut Value> {
-        match self {
-            Self::Value(value) => Some(value),
-            Self::Number(_) | Self::Null | Self::Code(_) | Self::Methods => None,
-        }
-    }
-}
-
 impl Stack {
     pub(crate) fn new(slots: Vec<Slot>) -> Self {
         Self { slots, lacked: 0 }
+    }
+
+    /// Becomes a copy of another one in the memory that it has.
+    pub(crate) fn copy(&mut self, other: &Self) {
+        self.slots.clone_from(&other.slots);
+        self.lacked = other.lacked;
+    }
+
+    /// Gives all the slots away. How many were missing is still known.
+    pub(crate) fn hand_over(&mut self) -> Self {
+        Self {
+            slots: take(&mut self.slots),
+            lacked: self.lacked,
+        }
     }
 
     pub(crate) fn push(&mut self, slot: Slot) {
@@ -63,6 +69,11 @@ impl Stack {
     pub(crate) fn take(&mut self, count: usize) -> Vec<Slot> {
         self.top(count);
         self.slots.split_off(self.slots.len() - count)
+    }
+
+    /// The same for slots that are surely there and that nobody needs.
+    pub(crate) fn drop(&mut self, count: usize) {
+        self.slots.truncate(self.slots.len() - count);
     }
 
     /// So many slots from the top, the last one topmost. Those that are not
@@ -94,11 +105,6 @@ impl Stack {
 
     pub(crate) fn lacked(&self) -> usize {
         self.lacked
-    }
-
-    /// The values among the slots, from the bottom up.
-    pub(crate) fn values(&mut self) -> impl Iterator<Item = &mut Value> {
-        self.slots.iter_mut().filter_map(Slot::value_mut)
     }
 
     pub(crate) fn slots(&self) -> &[Slot] {

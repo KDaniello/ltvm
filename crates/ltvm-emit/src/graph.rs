@@ -14,15 +14,16 @@ use ltvm::{Block, BlockId, Flow, Made};
 pub(crate) struct Graph {
     /// Every block after all that lead to it, but for the ways back in loops.
     pub(crate) order: Vec<BlockId>,
-    places: BTreeMap<BlockId, usize>,
-    pub(crate) after: BTreeMap<BlockId, Vec<BlockId>>,
-    pub(crate) before: BTreeMap<BlockId, Vec<BlockId>>,
+    /// The place of each block in that order.
+    places: Vec<Option<usize>>,
+    after: Vec<Vec<BlockId>>,
+    before: Vec<Vec<BlockId>>,
     /// Where an error in a block goes. It is among the ways above too.
     pub(crate) handlers: BTreeMap<BlockId, BlockId>,
-    /// The last block that every way to this one goes through.
-    pub(crate) dominator: BTreeMap<BlockId, BlockId>,
     /// The first block of each loop, and all blocks in it.
     pub(crate) loops: BTreeMap<BlockId, BTreeSet<BlockId>>,
+    /// For each block the loops around it, from the outer one in.
+    around: Vec<Vec<BlockId>>,
     /// Arms of forks in a loop from which it can be left, though not from the other
     /// arm. Each is here with the loop. Most turns do not go there: the loop would
     /// have ended.
@@ -34,45 +35,61 @@ pub(crate) struct Graph {
 
 impl Graph {
     pub(crate) fn new(blocks: &[Block]) -> Self {
-        let mut after = BTreeMap::new();
-        for (place, block) in blocks.iter().enumerate() {
-            let targets = block.ways().map(|way| way.target.block);
-            after.insert(BlockId(place), targets.collect::<Vec<_>>());
-        }
         let ways = blocks.iter().flat_map(Block::ways);
         let counted = ways.filter(|way| way.made == Made::First);
         let counted = counted.map(|way| way.target.block).collect();
         let flow = Flow::new(blocks);
-        let listed = flow.order().to_vec();
-        after.retain(|id, _| flow.is_reached(*id));
-        let mut before: BTreeMap<BlockId, Vec<BlockId>> = BTreeMap::new();
-        for id in &listed {
-            for target in after.get(id).into_iter().flatten() {
-                before.entry(*target).or_default().push(*id);
+        let order = flow.order().to_vec();
+        let mut places = vec![None; blocks.len()];
+        let mut after = vec![Vec::new(); blocks.len()];
+        let mut before = vec![Vec::new(); blocks.len()];
+        let mut handlers = BTreeMap::new();
+        for (place, id) in order.iter().enumerate() {
+            let block = blocks.get(id.0).expect("the order is of these blocks");
+            let targets: Vec<BlockId> = block.ways().map(|way| way.target.block).collect();
+            for target in &targets {
+                let before: Option<&mut Vec<BlockId>> = before.get_mut(target.0);
+                before.expect("a way leads to a block").push(*id);
+            }
+            if let (Some(own), Some(ways)) = (places.get_mut(id.0), after.get_mut(id.0)) {
+                *own = Some(place);
+                *ways = targets;
+            }
+            if let Some(handler) = &block.handler {
+                handlers.insert(*id, handler.block);
             }
         }
-        let handlers = listed.iter().filter_map(|id| {
-            let handler = blocks.get(id.0)?.handler.as_ref()?;
-            Some((*id, handler.block))
-        });
         let mut graph = Self {
-            handlers: handlers.collect(),
-            places: listed.iter().copied().zip(0..).collect(),
-            dominator: listed
-                .iter()
-                .filter_map(|id| Some((*id, flow.above(*id)?)))
-                .collect(),
-            order: listed,
+            order,
+            places,
             after,
             before,
+            handlers,
             loops: BTreeMap::new(),
+            around: Vec::new(),
             rare: BTreeMap::new(),
             counted,
             flow,
         };
         graph.find_loops();
+        graph.around = graph.find_around(blocks.len());
         graph.find_rare();
         graph
+    }
+
+    /// Where the block leads, the handler last. Nowhere if it is not reached.
+    pub(crate) fn after(&self, block: BlockId) -> &[BlockId] {
+        self.after.get(block.0).map_or(&[], Vec::as_slice)
+    }
+
+    /// The blocks that lead to this one.
+    pub(crate) fn before(&self, block: BlockId) -> &[BlockId] {
+        self.before.get(block.0).map_or(&[], Vec::as_slice)
+    }
+
+    /// The last block that every way to this one goes through.
+    pub(crate) fn above(&self, block: BlockId) -> Option<BlockId> {
+        self.flow.above(block)
     }
 
     /// Whether every way to the block goes through the first one.
@@ -81,15 +98,13 @@ impl Graph {
     }
 
     pub(crate) fn is_reached_once(&self, block: BlockId) -> bool {
-        self.before
-            .get(&block)
-            .is_none_or(|before| before.len() == 1)
+        self.before(block).len() <= 1
     }
 
     /// Whether every loop is entered only at its first block.
     pub(crate) fn has_whole_loops(&self) -> bool {
         self.order.iter().all(|from| {
-            let targets = self.after.get(from).into_iter().flatten();
+            let targets = self.after(*from).iter();
             let mut back = targets.filter(|to| self.is_back(*from, **to));
             back.all(|to| self.dominates(*to, *from))
         })
@@ -97,15 +112,16 @@ impl Graph {
 
     /// Whether the way leads back in the order of blocks.
     pub(crate) fn is_back(&self, from: BlockId, to: BlockId) -> bool {
-        self.places.get(&to) <= self.places.get(&from)
+        self.place_of(to) <= self.place_of(from)
+    }
+
+    fn place_of(&self, block: BlockId) -> Option<usize> {
+        self.places.get(block.0).copied().flatten()
     }
 
     /// The loops around a block, from the outer one in, by their first blocks.
-    pub(crate) fn loops_of(&self, block: BlockId) -> Vec<BlockId> {
-        let around = self.loops.iter().filter(|(_, body)| body.contains(&block));
-        let mut around: Vec<BlockId> = around.map(|(first, _)| *first).collect();
-        around.sort_unstable_by_key(|first| self.places.get(first));
-        around
+    pub(crate) fn loops_of(&self, block: BlockId) -> &[BlockId] {
+        self.around.get(block.0).map_or(&[], Vec::as_slice)
     }
 
     /// In how many loops the block is run by every turn, or by most.
@@ -126,12 +142,12 @@ impl Graph {
             let Some(body) = self.loops.get(&first) else {
                 continue;
             };
-            let [yes, no] = self.after.get(id).map_or(&[][..], Vec::as_slice) else {
+            let [yes, no] = self.after(*id) else {
                 continue;
             };
             let leaves = |arm: &BlockId| {
                 let own = body.iter().filter(|id| self.dominates(*arm, **id));
-                let mut after = own.filter_map(|id| self.after.get(id)).flatten();
+                let mut after = own.flat_map(|id| self.after(*id));
                 self.is_reached_once(*arm) && after.any(|to| !body.contains(to))
             };
             let arm = match (leaves(yes), leaves(no)) {
@@ -147,7 +163,7 @@ impl Graph {
 
     fn find_loops(&mut self) {
         for from in &self.order {
-            for to in self.after.get(from).into_iter().flatten() {
+            for to in self.after.get(from.0).into_iter().flatten() {
                 if !self.is_back(*from, *to) || !self.dominates(*to, *from) {
                     continue;
                 }
@@ -156,10 +172,24 @@ impl Graph {
                 let mut left = vec![*from];
                 while let Some(id) = left.pop() {
                     if body.insert(id) {
-                        left.extend(self.before.get(&id).into_iter().flatten());
+                        left.extend(self.before.get(id.0).into_iter().flatten());
                     }
                 }
             }
         }
+    }
+
+    fn find_around(&self, count: usize) -> Vec<Vec<BlockId>> {
+        let mut firsts: Vec<BlockId> = self.loops.keys().copied().collect();
+        firsts.sort_unstable_by_key(|first| self.place_of(*first));
+        let mut around = vec![Vec::new(); count];
+        for first in firsts {
+            for id in self.loops.get(&first).into_iter().flatten() {
+                if let Some(around) = around.get_mut(id.0) {
+                    around.push(first);
+                }
+            }
+        }
+        around
     }
 }

@@ -73,7 +73,7 @@ struct Piece {
 struct Shaper<'a> {
     graph: &'a Graph,
     natives: &'a Natives,
-    placed: &'a BTreeMap<BlockId, Placed>,
+    placed: &'a BTreeMap<BlockId, &'a Placed>,
     bodies: &'a mut Bodies,
     /// For each fork whose arms come back, the block where they meet.
     meetings: BTreeMap<BlockId, BlockId>,
@@ -179,7 +179,7 @@ impl Shaper<'_> {
     /// block on, so the blocks above are always done.
     fn find_returns(&mut self) {
         for id in &self.graph.order {
-            let above = self.graph.dominator.get(id).copied();
+            let above = self.graph.above(*id);
             let mut here = above.and_then(|above| {
                 let is_meeting = self.meetings.get(&above) == Some(id);
                 let in_arm = self.meetings.get(&above).filter(|_| !is_meeting);
@@ -206,8 +206,8 @@ impl Shaper<'_> {
 
     /// What `c0` holds before a loop is begun.
     fn outside(&self, first: BlockId) -> Option<BlockId> {
-        let start = self.graph.dominator.get(&first)?;
-        self.returns.get(start).copied()
+        let start = self.graph.above(first)?;
+        self.returns.get(&start).copied()
     }
 
     /// The block where both ways of a fork meet, if nothing between leads
@@ -220,8 +220,8 @@ impl Shaper<'_> {
             return None;
         }
         let candidates = self.graph.order.iter().filter(|block| {
-            let before = self.graph.before.get(block).map_or(0, Vec::len);
-            before > 1 && self.graph.dominator.get(block) == Some(&id)
+            let before = self.graph.before(**block).len();
+            before > 1 && self.graph.above(**block) == Some(id)
         });
         // No arm comes to a handler: an error leads there.
         let handlers: BTreeSet<BlockId> = self.graph.handlers.values().copied().collect();
@@ -245,7 +245,7 @@ impl Shaper<'_> {
             // A handler that was set before the fork does not return to the arms.
             let handler = self.graph.handlers.get(&block);
             let known = handler.filter(|to| self.graph.handlers.get(&id) == Some(to));
-            let after = self.graph.after.get(&block).into_iter().flatten();
+            let after = self.graph.after(block).iter();
             left.extend(after.filter(|to| Some(*to) != known));
         }
         Some(meeting)
@@ -268,6 +268,7 @@ impl Shaper<'_> {
             };
             let bits = |step: &Step| match step {
                 Step::Command(command) => command.bits(),
+                Step::Shift(shift) => shift.bits(),
                 Step::Push(_) | Step::Call(_) => COPIED_BITS_MAX,
             };
             last.is_some_and(|last| {
@@ -317,7 +318,8 @@ impl Shaper<'_> {
     fn put_all(&mut self, piece: &mut Piece, steps: &[Step]) {
         for step in steps.iter().rev() {
             match step {
-                Step::Command(command) => self.put(piece, command.clone()),
+                Step::Command(command) => self.put(piece, Command::clone(command)),
+                Step::Shift(shift) => self.put(piece, shift.command()),
                 Step::Push(code) => {
                     let body = match code {
                         Code::Block(id) => self.cell_of(*id),
@@ -579,7 +581,7 @@ impl Shaper<'_> {
 pub(crate) fn shape(
     graph: &Graph,
     natives: &Natives,
-    placed: &BTreeMap<BlockId, Placed>,
+    placed: &BTreeMap<BlockId, &Placed>,
     bodies: &mut Bodies,
 ) -> Body {
     let mut shaper = Shaper {

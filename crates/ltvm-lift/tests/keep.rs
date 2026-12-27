@@ -45,6 +45,26 @@ b0(v0, v1, v2):
 }
 
 #[test]
+fn the_rest_of_the_stack_keeps_its_order() {
+    // CONT:<{ DUP CONT:<{ INC }> IF ADD }> 2 1 CALLXARGS SUB SUB
+    let expected = "\
+fn f0 {
+b0(v0, v1, v2, v3):
+    if v3 then b1() else b2(v3)
+b1():
+    v4 = inc v3
+    jump b2(v4)
+b2(v5):
+    v6 = add v2, v5
+    v7 = sub v1, v6
+    v8 = sub v0, v7
+    return v8
+}
+";
+    assert_eq!(text("952091a4dea0da21a1a1"), expected);
+}
+
+#[test]
 fn code_cannot_take_more_than_it_sees() {
     // CONT:<{ ADD }> 1 1 CALLXARGS
     let expected = "\

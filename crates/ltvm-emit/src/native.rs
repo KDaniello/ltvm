@@ -154,14 +154,14 @@ fn native_of(
     if !body.iter().all(|id| blocks.get(id.0).is_some_and(is_plain)) {
         return None;
     }
-    let back = graph.before.get(&first)?.iter();
+    let back = graph.before(first).iter();
     let back: Vec<BlockId> = back.filter(|id| body.contains(id)).copied().collect();
     if matches!(blocks.get(first.0)?.exit, Exit::Repeat { .. }) {
         return repeat_of(blocks, graph, first);
     }
     // The block that decides has one way out of the loop and one that stays.
     let is_end = |id: &BlockId| {
-        let after = graph.after.get(id).map_or(&[][..], Vec::as_slice);
+        let after = graph.after(*id);
         let leaves = after.iter().filter(|to| !body.contains(to)).count();
         after.len() == 2 && leaves == 1 && graph.loops_of(*id).last() == Some(&first)
     };
@@ -187,7 +187,7 @@ fn native_of(
 /// Whether something else than the block that decides leaves the loop.
 fn has_other_ways(blocks: &[Block], graph: &Graph, body: &BTreeSet<BlockId>, end: BlockId) -> bool {
     body.iter().filter(|id| **id != end).any(|id| {
-        let mut after = graph.after.get(id).into_iter().flatten();
+        let mut after = graph.after(*id).iter();
         let returns = |block: &Block| {
             matches!(
                 block.exit,
@@ -230,7 +230,7 @@ fn repeat_of(blocks: &[Block], graph: &Graph, first: BlockId) -> Option<Native> 
     };
     let body = graph.loops.get(&first)?;
     let leaves = body.contains(&again.block) && !body.contains(&after.block);
-    let is_only = graph.before.get(&again.block)?.as_slice() == [first];
+    let is_only = graph.before(again.block) == [first];
     if !leaves || !block.body.is_empty() || !is_only || again.block == first {
         return None;
     }
@@ -308,7 +308,7 @@ fn askers_of(
     first: BlockId,
     body: &BTreeSet<BlockId>,
 ) -> Option<Vec<BlockId>> {
-    let askers = graph.before.get(&first)?.clone();
+    let askers = graph.before(first).to_vec();
     let left = *blocks.get(first.0)?.params.first()?;
     let end = ask_of(blocks, *askers.first()?)?.after.block;
     let is_asker = |id: &BlockId| {
@@ -371,7 +371,7 @@ pub(crate) fn carry_results(blocks: &mut [Block], names: &mut Names) {
         let carried: BTreeSet<Value> = turns.iter().flat_map(|way| way.args.clone()).collect();
         let mut needed: BTreeSet<Value> = BTreeSet::new();
         for way in leaves {
-            needed.extend(live.before(way.block));
+            needed.extend(live.before(way.block).iter());
             needed.extend(&way.args);
         }
         let made = body.iter().filter_map(|id| blocks.get(id.0));

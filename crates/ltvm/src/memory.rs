@@ -42,11 +42,10 @@ impl Memory {
         }
     }
 
-    pub(crate) fn join(pool: &mut Pool, all: &[Self], meeting: Meeting) -> Self {
-        let storages: Vec<TermId> = all.iter().map(|one| one.storage).collect();
+    pub(crate) fn join(pool: &mut Pool, all: &[&Self], meeting: Meeting) -> Self {
         let globals: Vec<&Globals> = all.iter().map(|one| &one.globals).collect();
         Self {
-            storage: meet(pool, &storages, meeting),
+            storage: meet(pool, all.iter().map(|one| one.storage), meeting),
             globals: Globals::join(pool, &globals, meeting),
         }
     }
@@ -92,8 +91,8 @@ impl Globals {
         let null = pool.add(Term::Null);
         let joined = indexes.into_iter().map(|index| {
             let terms = kept.iter().map(|known| known.get(&index).copied());
-            let terms: Vec<TermId> = terms.map(|term| term.unwrap_or(null)).collect();
-            (index, meet(pool, &terms, meeting))
+            let terms = terms.map(|term| term.unwrap_or(null));
+            (index, meet(pool, terms, meeting))
         });
         Self::Kept(Rc::new(joined.collect()))
     }
@@ -101,16 +100,29 @@ impl Globals {
 
 /// What a value is that comes by several ways. In a loop the value would be made
 /// of itself without end, so if it changes there, its formula is dropped at once.
-pub(crate) fn meet(pool: &mut Pool, terms: &[TermId], meeting: Meeting) -> TermId {
-    let known = terms.iter().filter(|term| **term != Pool::NEVER);
-    let mut known: Vec<TermId> = known.copied().collect();
-    known.sort_unstable();
-    known.dedup();
-    match (known.as_slice(), meeting) {
-        ([_, _, ..], Meeting::Loop) => {
-            let inputs = pool.inputs_of(&known);
+pub(crate) fn meet(
+    pool: &mut Pool,
+    terms: impl Iterator<Item = TermId> + Clone,
+    meeting: Meeting,
+) -> TermId {
+    let known = terms.filter(|term| *term != Pool::NEVER);
+    let Some(first) = known.clone().next() else {
+        return Pool::NEVER;
+    };
+    if known.clone().all(|term| term == first) {
+        return first;
+    }
+    match meeting {
+        Meeting::Loop => {
+            let inputs = known.map(|term| pool.inputs(term));
+            let inputs = inputs.fold(Inputs::NOTHING, Inputs::or);
             pool.mix(inputs)
         }
-        (_, _) => pool.one_of(&known),
+        Meeting::Ways => {
+            let mut known: Vec<TermId> = known.collect();
+            known.sort_unstable();
+            known.dedup();
+            pool.one_of(&known)
+        }
     }
 }

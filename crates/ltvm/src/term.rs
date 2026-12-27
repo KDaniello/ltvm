@@ -18,7 +18,7 @@
 //!   not be equal. So it is with every term that has one of them inside.
 
 use alloc::{
-    collections::BTreeMap,
+    collections::BTreeSet,
     format,
     string::{String, ToString},
     vec,
@@ -112,14 +112,15 @@ pub struct Inputs(u16);
 
 /// The place of a term among all of a module.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct TermId(usize);
+pub struct TermId(u32);
 
 /// All terms of a module, each once.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Pool {
     list: Vec<Term>,
     inputs: Vec<Inputs>,
-    known: BTreeMap<Term, TermId>,
+    /// The mark of each term with its id. Terms are long, and a mark is one number.
+    known: BTreeSet<(u64, TermId)>,
 }
 
 /// A part of a text.
@@ -174,6 +175,12 @@ impl Input {
     }
 }
 
+impl TermId {
+    fn place(self) -> usize {
+        usize::try_from(self.0).expect("so many terms have fitted into memory")
+    }
+}
+
 impl Pool {
     /// The first term is that of a value which never is.
     pub(crate) const NEVER: TermId = TermId(0);
@@ -182,16 +189,52 @@ impl Pool {
         let mut pool = Self {
             list: Vec::new(),
             inputs: Vec::new(),
-            known: BTreeMap::new(),
+            known: BTreeSet::new(),
         };
         pool.add(Term::OneOf(Vec::new()));
         pool
     }
 
     pub(crate) fn add(&mut self, term: Term) -> TermId {
-        if let Some(id) = self.known.get(&term) {
-            return *id;
-        }
+        let mark = mark_of(&term);
+        let known = self.find(mark, |own| *own == term);
+        known.unwrap_or_else(|| self.add_new(mark, term))
+    }
+
+    /// What an instruction gives, as [`Term::Result`] tells it. Nothing is copied if it
+    /// is known already.
+    pub(crate) fn add_result(
+        &mut self,
+        op: Op,
+        immediates: &[Immediate],
+        args: &[TermId],
+        index: usize,
+    ) -> TermId {
+        let mark = mark_of_result(op, immediates, args, index);
+        let known = self.find(mark, |own| {
+            matches!(own, Term::Result { op: own, immediates: written, args: given, index: at }
+                if (*own, *at) == (op, index) && written == immediates && given == args)
+        });
+        known.unwrap_or_else(|| {
+            let term = Term::Result {
+                op,
+                immediates: immediates.to_vec(),
+                args: args.to_vec(),
+                index,
+            };
+            self.add_new(mark, term)
+        })
+    }
+
+    /// The term with this mark that is the right one.
+    fn find(&self, mark: u64, is_same: impl Fn(&Term) -> bool) -> Option<TermId> {
+        let known = self.known.range((mark, TermId(0))..);
+        let mut known = known.take_while(|(own, _)| *own == mark);
+        let found = known.find(|(_, id)| is_same(self.term(*id)));
+        found.map(|(_, id)| *id)
+    }
+
+    fn add_new(&mut self, mark: u64, term: Term) -> TermId {
         let inputs = match &term {
             Term::Input(input) => input.alone(),
             Term::Number(_) | Term::Slice(_) | Term::Cell(_) | Term::Null | Term::Code(_) => {
@@ -209,19 +252,21 @@ impl Pool {
             Term::OneOf(ways) => self.inputs_of(ways),
             Term::Mix(inputs) => *inputs,
         };
-        let id = TermId(self.list.len());
-        self.list.push(term.clone());
+        let id = u32::try_from(self.list.len());
+        let id = TermId(id.expect("memory ends before the names do"));
+        self.list.push(term);
         self.inputs.push(inputs);
-        self.known.insert(term, id);
+        self.known.insert((mark, id));
         id
     }
 
     pub(crate) fn term(&self, id: TermId) -> &Term {
-        self.list.get(id.0).expect("an id comes from its own pool")
+        let term = self.list.get(id.place());
+        term.expect("an id comes from its own pool")
     }
 
     pub(crate) fn inputs(&self, id: TermId) -> Inputs {
-        let inputs = self.inputs.get(id.0);
+        let inputs = self.inputs.get(id.place());
         *inputs.expect("an id comes from its own pool")
     }
 
@@ -254,6 +299,12 @@ impl Pool {
         ways.sort_unstable();
         ways.dedup();
         let is_mixed = |id: &TermId| matches!(self.term(*id), Term::Mix(_));
+        if ways.len() <= WAYS_MAX && !ways.iter().any(is_mixed) {
+            return match ways.as_slice() {
+                [one] => *one,
+                _ => self.add(Term::OneOf(ways)),
+            };
+        }
         let (mut mixed, mut ways): (Vec<TermId>, Vec<TermId>) =
             ways.into_iter().partition(is_mixed);
         if ways.len() + usize::from(!mixed.is_empty()) > WAYS_MAX {
@@ -337,6 +388,67 @@ impl fmt::Debug for Inputs {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(out, "Inputs({self})")
     }
+}
+
+/// A number that is the same for equal terms, and mostly another one for others.
+fn mark_of(term: &Term) -> u64 {
+    match term {
+        Term::Input(input) => mixed(1, u64::from(input.alone().0)),
+        Term::Number(number) => mixed(2, mark_of_number(number)),
+        Term::Slice(data) => mixed(3, mark_of_data(data)),
+        Term::Cell(CellId(cell)) => mixed_place(4, *cell),
+        Term::Null => 5,
+        Term::Code(FunctionId(function)) => mixed_place(6, *function),
+        Term::Result {
+            op,
+            immediates,
+            args,
+            index,
+        } => mark_of_result(*op, immediates, args, *index),
+        Term::OneOf(ways) => mark_of_ids(7, ways),
+        Term::Mix(inputs) => mixed(8, u64::from(inputs.0)),
+    }
+}
+
+fn mark_of_result(op: Op, immediates: &[Immediate], args: &[TermId], index: usize) -> u64 {
+    let mark = mixed_place(mixed(9, u64::from(op.code())), index);
+    let written = immediates.iter().map(|immediate| match immediate {
+        Immediate::Number(number) => mark_of_number(number),
+        Immediate::Register(Register(number)) => u64::from(*number),
+        Immediate::Slice(data) => mark_of_data(data),
+        Immediate::Cell(CellId(place)) | Immediate::Function(FunctionId(place)) => {
+            mixed_place(1, *place)
+        }
+    });
+    mark_of_ids(written.fold(mark, mixed), args)
+}
+
+fn mark_of_number(number: &Int) -> u64 {
+    // The great ones are few, so they may share a mark.
+    number.to_i64().map_or(1, i64::cast_unsigned)
+}
+
+fn mark_of_data(data: &Data) -> u64 {
+    let bytes = data.bits.bytes().iter();
+    let mark = bytes.fold(1, |mark, byte| mixed(mark, u64::from(*byte)));
+    let refs = data.refs.iter();
+    refs.fold(mark, |mark, CellId(place)| mixed_place(mark, *place))
+}
+
+fn mark_of_ids(mark: u64, ids: &[TermId]) -> u64 {
+    let ids = ids.iter().map(|TermId(id)| u64::from(*id));
+    ids.fold(mark, mixed)
+}
+
+fn mixed_place(mark: u64, place: usize) -> u64 {
+    mixed(mark, u64::try_from(place).unwrap_or(u64::MAX))
+}
+
+/// The number put into the mark so that every bit of it counts: the golden ratio
+/// spreads them.
+fn mixed(mark: u64, number: u64) -> u64 {
+    let mark = (mark.rotate_left(5) ^ number).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    mark ^ mark >> 32
 }
 
 /// `name(args, immediates)index`, the last part first.

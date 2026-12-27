@@ -84,7 +84,7 @@ impl Path<'_, '_> {
             && let Some(Slot::Value(code)) = self.state.stack.slots().last().copied()
         {
             self.state.stack.pop();
-            let next = matches!(way, Way::Call(_)).then_some(self.next);
+            let next = matches!(way, Way::Call(_)).then(|| self.next());
             return self.run_value(code, next).map(Some);
         }
         let code = match way {
@@ -92,16 +92,21 @@ impl Path<'_, '_> {
             Way::Return | Way::ReturnAlt => None,
         };
         let number = match when {
-            When::Always => Slot::Number(1),
-            When::NotZero | When::Zero => self.state.stack.pop(),
+            When::Always => None,
+            When::NotZero | When::Zero => Some(self.state.stack.pop()),
         };
-        let stays = (self.state.clone(), self.next);
+        let stays = number.map(|number| (number, self.state.clone(), self.next()));
+        let state = self.state.hand_over();
         let goes = match (way, code) {
-            (Way::Call(_), Some(code)) => self.call(code),
-            (Way::Jump(_), Some(code)) => (self.state.clone(), code),
-            (Way::ReturnAlt, _) => self.back(C1),
-            (Way::Return | Way::Call(_) | Way::Jump(_), _) => self.back(C0),
+            (Way::Call(_), Some(code)) => self.call(state, code),
+            (Way::Jump(_), Some(code)) => (state, code),
+            (Way::ReturnAlt, _) => self.back(state, C1),
+            (Way::Return | Way::Call(_) | Way::Jump(_), _) => self.back(state, C0),
         };
+        let Some((number, state, next)) = stays else {
+            return Ok(Some(Exit::Jump(self.target(goes.0, goes.1))));
+        };
+        let stays = (state, next);
         let exit = match when {
             When::Always | When::NotZero => self.fork(number, goes, stays),
             When::Zero => self.fork(number, stays, goes),
@@ -111,8 +116,9 @@ impl Path<'_, '_> {
 
     fn return_either(&mut self) -> Result<Exit, Halt> {
         let number = self.state.stack.pop();
-        let yes = self.back(C0);
-        let no = self.back(C1);
+        let (yes, no) = (self.state.clone(), self.state.hand_over());
+        let yes = self.back(yes, C0);
+        let no = self.back(no, C1);
         self.fork(number, yes, no)
     }
 
@@ -120,15 +126,17 @@ impl Path<'_, '_> {
         let no = self.source(no, command)?;
         let yes = self.source(yes, command)?;
         let number = self.state.stack.pop();
-        let yes = self.call(yes);
-        let no = self.call(no);
+        let state = self.state.clone();
+        let yes = self.call(state, yes);
+        let state = self.state.hand_over();
+        let no = self.call(state, no);
         self.fork(number, yes, no)
     }
 
     /// Code from the stack or from the command.
     fn source(&mut self, source: Source, command: &Command) -> Result<ContId, Halt> {
         match source {
-            Source::Rest => Ok(self.next),
+            Source::Rest => Ok(self.next()),
             Source::Stack => self.pop_code(),
             Source::Operand(index) => match command.operands.get(usize::from(index)) {
                 Some(Operand::Code(body)) => {
@@ -148,19 +156,18 @@ impl Path<'_, '_> {
     }
 
     /// Code runs and comes back to the next command.
-    fn call(&mut self, code: ContId) -> (State, ContId) {
-        let mut state = self.state.clone();
+    fn call(&mut self, mut state: State, code: ContId) -> (State, ContId) {
         // Code with a return of its own does not come back.
         if !self.contract.conts.has_saved(code, C0) {
+            let next = self.next();
             let [c0, ..] = &mut state.registers.0;
-            *c0 = self.contract.conts.save(self.next, C0, *c0);
+            *c0 = self.contract.conts.save(next, C0, *c0);
         }
         (state, code)
     }
 
     /// The return to `c0` or to `c1`. The register is empty after it.
-    fn back(&mut self, register: usize) -> (State, ContId) {
-        let mut state = self.state.clone();
+    fn back(&mut self, mut state: State, register: usize) -> (State, ContId) {
         let place = state.registers.0.get_mut(register);
         let place = place.expect("there are two ways back");
         let code = core::mem::replace(place, self.contract.conts.plain(Kind::Unknown));
@@ -168,7 +175,8 @@ impl Path<'_, '_> {
     }
 
     pub(crate) fn jump_back(&mut self, register: usize) -> Exit {
-        let (state, code) = self.back(register);
+        let state = self.state.hand_over();
+        let (state, code) = self.back(state, register);
         Exit::Jump(self.target(state, code))
     }
 
@@ -198,7 +206,7 @@ impl Path<'_, '_> {
         };
         self.check_depth()?;
         let count = count.map(|count| self.value(count)).transpose()?;
-        let mut state = self.state.clone();
+        let mut state = self.state.hand_over();
         self.begin_turn(&mut state);
         self.state = state;
         if let Cycle::Again = cycle {
@@ -208,15 +216,16 @@ impl Path<'_, '_> {
             return Ok(self.jump(code));
         }
         // A `repeat` that does not turn once changes no register.
-        let skipped = match body {
-            Source::Rest => self.back(C0),
-            Source::Stack | Source::Operand(_) => (self.state.clone(), self.next),
-        };
+        let skipped = count.map(|_| self.state.clone());
+        let skipped = skipped.map(|state| match body {
+            Source::Rest => self.back(state, C0),
+            Source::Stack | Source::Operand(_) => (state, self.next()),
+        });
         let after = self.after_loop(body, leaving);
-        match (condition, count) {
+        match (condition, count.zip(skipped)) {
             (Some(condition), _) => Ok(self.start_while(condition, code, after)),
-            (None, Some(count)) => {
-                let left = self.target(skipped.0, skipped.1);
+            (None, Some((count, (state, next)))) => {
+                let left = self.target(state, next);
                 let counter = self.state.kept.len();
                 self.repeat(code, after, counter, count, left)
             }
@@ -232,12 +241,13 @@ impl Path<'_, '_> {
     /// The code after a loop: the next command, or the return if the loop has
     /// taken all the commands that were left.
     fn after_loop(&mut self, body: Source, leaving: Leaving) -> ContId {
+        let next = self.next();
         let conts = &mut self.contract.conts;
         let [c0, c1, ..] = &mut self.state.registers.0;
         let mut after = if body == Source::Rest {
             *c0
         } else {
-            let after = conts.save(self.next, C0, *c0);
+            let after = conts.save(next, C0, *c0);
             *c0 = conts.plain(Kind::Unknown);
             after
         };
@@ -251,6 +261,7 @@ impl Path<'_, '_> {
 
     /// An endless loop is only left by the return to `c1`.
     fn leave_again(&mut self, body: Source, leaving: Leaving) {
+        let next = self.next();
         let conts = &mut self.contract.conts;
         let [c0, c1, ..] = &mut self.state.registers.0;
         match (leaving, body) {
@@ -260,7 +271,7 @@ impl Path<'_, '_> {
                 *c1 = *c0;
             }
             (Leaving::ByAlt, Source::Stack | Source::Operand(_)) => {
-                let after = conts.save(self.next, C0, *c0);
+                let after = conts.save(next, C0, *c0);
                 *c1 = conts.save(after, C1, *c1);
                 *c0 = conts.plain(Kind::Unknown);
             }
@@ -324,7 +335,8 @@ impl Path<'_, '_> {
         // The count that is left is the first parameter of the next turn.
         self.state.kept.push(Slot::Value(count));
         self.returns_to(body, turn);
-        let mut again = self.target(self.state.clone(), body);
+        let state = self.state.hand_over();
+        let mut again = self.target(state, body);
         again.args.remove(0);
         Ok(Exit::Repeat {
             count,
@@ -361,9 +373,9 @@ impl Path<'_, '_> {
     fn start_try(&mut self) -> Result<Exit, Halt> {
         let handler = self.pop_code()?;
         let code = self.pop_code()?;
+        let mut rest = self.next();
         let conts = &mut self.contract.conts;
         let [c0, c1, c2, _] = &mut self.state.registers.0;
-        let mut rest = self.next;
         for (register, value) in [(C0, *c0), (C1, *c1), (C2, *c2)] {
             rest = conts.save(rest, register, value);
         }
@@ -439,10 +451,13 @@ impl Path<'_, '_> {
         if saving == Saving::Kept {
             self.state.stack.push(Slot::Value(number));
         }
+        let next = self.next();
+        let state = self.state.hand_over();
+        let missing = self.target(state, next);
         Ok(Exit::Method {
             number,
             values,
-            missing: self.target(self.state.clone(), self.next),
+            missing,
         })
     }
 

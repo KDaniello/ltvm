@@ -34,8 +34,9 @@ use alloc::{
     vec,
     vec::Vec,
 };
+use core::{iter, mem::take};
 
-use ltvm_asm::{Effect, Op, Register, Type, context, control};
+use ltvm_asm::{Effect, Op, Parts, Register, Type, context, control};
 
 use crate::{
     block::{Block, BlockId, Exit, Made, Reason, Target, Value},
@@ -46,6 +47,7 @@ use crate::{
     make::results,
     memory::{Globals, Meeting, Memory, meet},
     module::{Coverage, Draft, Function, FunctionId, Module},
+    places::Places,
     term::{Input, Inputs, Pool, Term, TermId},
 };
 
@@ -59,8 +61,10 @@ const STEPS_MAX: usize = 1 << 23;
 pub struct Terms {
     pool: Pool,
     calls: Vec<Call>,
+    /// For each function, where the terms of its values lie in a list.
+    places: Vec<Rc<Places>>,
     /// For each call, those of its values.
-    values: Vec<BTreeMap<Value, TermId>>,
+    values: Vec<Vec<TermId>>,
     /// For each call and each block, what holds from which instruction on.
     known: Vec<Vec<Marks>>,
 }
@@ -107,6 +111,8 @@ struct Search<'a> {
     /// Whether code that is not in the module can run any method.
     is_open: bool,
     steps: usize,
+    /// What one instruction is given, while it is gone past.
+    args: Vec<TermId>,
 }
 
 /// How the blocks of a function are gone over.
@@ -116,6 +122,7 @@ struct Plan {
     edges: Vec<Vec<Edge>>,
     /// The blocks that some way comes back to.
     loops: BTreeSet<BlockId>,
+    places: Rc<Places>,
 }
 
 /// A way to a block.
@@ -127,10 +134,10 @@ struct Edge {
 }
 
 /// What is known of one call.
-#[derive(Default)]
 struct Facts {
     entry: Option<Start>,
-    values: BTreeMap<Value, TermId>,
+    places: Rc<Places>,
+    values: Vec<TermId>,
     /// What `c7` held as it was put into a value.
     saved: BTreeMap<Value, Globals>,
     blocks: Vec<Passed>,
@@ -200,6 +207,8 @@ impl Terms {
     pub fn find(module: &Module) -> Self {
         let mut search = Search::new(module.draft());
         search.start();
+        let places = search.plans.iter().map(|plan| Rc::clone(&plan.places));
+        let places = places.collect();
         let facts = search.facts.into_iter();
         let (values, known) = facts
             .map(|facts| {
@@ -210,6 +219,7 @@ impl Terms {
         Self {
             pool: search.pool,
             calls: search.calls,
+            places,
             values,
             known,
         }
@@ -225,8 +235,11 @@ impl Terms {
     /// The term of a value. Where nothing ever comes it is one of none.
     #[must_use]
     pub fn of(&self, call: CallId, value: Value) -> TermId {
-        let values = self.values.get(call.0);
-        let term = values.and_then(|values| values.get(&value));
+        let function = self.calls.get(call.0).map(|call| call.function);
+        let places = function.and_then(|function| self.places.get(function.0));
+        let place = places.and_then(|places| places.of(value));
+        let term = self.values.get(call.0).zip(place);
+        let term = term.and_then(|(values, place)| values.get(place));
         term.copied().unwrap_or(Pool::NEVER)
     }
 
@@ -286,6 +299,7 @@ impl<'a> Search<'a> {
             loose: BTreeSet::new(),
             is_open: draft.coverage == Coverage::Partial,
             steps: 0,
+            args: Vec::new(),
         }
     }
 
@@ -400,7 +414,9 @@ impl<'a> Search<'a> {
     fn new_call(&mut self, function: FunctionId, caller: Caller) -> CallId {
         let id = CallId(self.calls.len());
         self.calls.push(Call { function, caller });
-        self.facts.push(Facts::default());
+        let plan = self.plans.get(function.0);
+        let plan = plan.expect("a function that is called is there");
+        self.facts.push(Facts::new(Rc::clone(&plan.places)));
         id
     }
 
@@ -413,7 +429,7 @@ impl<'a> Search<'a> {
             *facts = Facts {
                 entry: Some(entry),
                 blocks: vec![Passed::default(); count],
-                ..Facts::default()
+                ..Facts::new(Rc::clone(&facts.places))
             };
         }
     }
@@ -458,28 +474,26 @@ impl<'a> Search<'a> {
         id: BlockId,
     ) -> Option<Now> {
         let edges = plan.edges.get(id.0)?;
-        let mut starts: Vec<Start> = Vec::new();
-        let facts = self.facts.get(walk.call.0)?;
-        starts.extend(facts.entry.iter().filter(|_| id == BlockId(0)).cloned());
-        for edge in edges {
-            let passed = facts.blocks.get(edge.from.0)?;
-            starts.extend(passed.ways.get(edge.way).cloned().flatten());
-        }
         let block = blocks.get(id.0)?;
         self.keep_saved(walk.call, blocks, edges, block, id);
-        let old = self.facts.get(walk.call.0)?.blocks.get(id.0)?.start.clone();
+        let facts = self.facts.get(walk.call.0)?;
+        let mut starts: Vec<&Start> = Vec::with_capacity(edges.len() + 1);
+        starts.extend(facts.entry.iter().filter(|_| id == BlockId(0)));
+        for edge in edges {
+            let passed = facts.blocks.get(edge.from.0)?;
+            starts.extend(passed.ways.get(edge.way).into_iter().flatten());
+        }
+        let old = facts.blocks.get(id.0)?.start.as_ref();
         let meeting = if plan.loops.contains(&id) {
             Meeting::Loop
         } else {
             Meeting::Ways
         };
-        let start = self.join(&starts, old.as_ref(), meeting)?;
+        let start = join(&mut self.pool, &starts, old, meeting)?;
+        walk.is_changed |= old != Some(&start);
         let facts = self.facts.get_mut(walk.call.0)?;
-        for (param, term) in block.params.iter().zip(&start.values) {
-            facts.values.insert(*param, *term);
-        }
-        walk.is_changed |= old.as_ref() != Some(&start);
-        let Start { memory, known, .. } = start.clone();
+        facts.note(&block.params, start.values.iter().copied());
+        let (memory, known) = (start.memory.clone(), start.known.clone());
         let through = memory.clone();
         let marks = vec![(0, known.clone())];
         *facts.blocks.get_mut(id.0)? = Passed {
@@ -492,36 +506,6 @@ impl<'a> Search<'a> {
             through,
             known,
             marks,
-        })
-    }
-
-    /// What is known where several ways meet. In a loop the inputs that were
-    /// there before stay, so that this comes to an end.
-    fn join(&mut self, starts: &[Start], old: Option<&Start>, meeting: Meeting) -> Option<Start> {
-        let count = starts.first()?.values.len();
-        let pool = &mut self.pool;
-        let mut values = Vec::new();
-        for place in 0..count {
-            let terms = starts.iter().filter_map(|start| start.values.get(place));
-            let mut terms: Vec<TermId> = terms.copied().collect();
-            let before = old.and_then(|old| old.values.get(place)).copied();
-            let before = before.filter(|before| matches!(pool.term(*before), Term::Mix(_)));
-            if let Meeting::Loop = meeting {
-                terms.extend(before);
-            }
-            values.push(meet(pool, &terms, meeting));
-        }
-        let mut memories: Vec<Memory> = starts.iter().map(|start| start.memory.clone()).collect();
-        if let (Meeting::Loop, Some(old)) = (meeting, old)
-            && is_mixed(pool, &old.memory)
-        {
-            memories.push(old.memory.clone());
-        }
-        let known: Vec<Known> = starts.iter().map(|start| start.known.clone()).collect();
-        Some(Start {
-            values,
-            memory: Memory::join(pool, &memories, meeting),
-            known: Known::common(&known),
         })
     }
 
@@ -583,17 +567,33 @@ impl<'a> Search<'a> {
                 After::Call(called) => return Some(called),
             }
             now.step += 1;
-            let pool = &mut self.pool;
-            if now.memory != now.through {
-                let both = [now.through.clone(), now.memory.clone()];
-                now.through = Memory::join(pool, &both, Meeting::Loop);
+            // Joined again with a memory that has not changed, it would stay as it is.
+            if can_write(inst) && now.memory != now.through {
+                let both = [&now.through, &now.memory];
+                now.through = Memory::join(&mut self.pool, &both, Meeting::Loop);
             }
         }
         self.follow_exit(call, id, block, now)
     }
 
     fn follow_inst(&mut self, call: CallId, id: BlockId, now: &mut Now, inst: &Inst) -> After {
-        let args = self.terms(call, &inst.args);
+        let mut args = take(&mut self.args);
+        args.extend(inst.args.iter().map(|arg| self.term_of(call, *arg)));
+        let after = self.follow_given(call, id, now, inst, &args);
+        args.clear();
+        self.args = args;
+        after
+    }
+
+    /// Goes past an instruction that is given these terms.
+    fn follow_given(
+        &mut self,
+        call: CallId,
+        id: BlockId,
+        now: &mut Now,
+        inst: &Inst,
+        args: &[TermId],
+    ) -> After {
         if let (Some(throws_if), Some(flag)) = (inst.throws_if(), args.last()) {
             let condition = Condition {
                 term: *flag,
@@ -601,17 +601,12 @@ impl<'a> Search<'a> {
             };
             return self.learn(now, condition);
         }
-        if fails_on_null(&self.pool, inst.op, &args) {
+        if fails_on_null(&self.pool, inst.op, args) {
             return After::Nothing;
-        }
-        for constant in &inst.immediates {
-            if let (Immediate::Function(function), None) = (constant, inst.called()) {
-                self.loose.insert(*function);
-            }
         }
         if let Some(function) = inst.called() {
             let entry = Start {
-                values: args,
+                values: args.to_vec(),
                 memory: now.memory.clone(),
                 known: now.known.clone(),
             };
@@ -624,10 +619,15 @@ impl<'a> Search<'a> {
                 }
             };
         }
-        self.write(call, now, inst, &args);
-        let made = results(&mut self.pool, &now.memory, inst, &args);
+        for constant in &inst.immediates {
+            if let Immediate::Function(function) = constant {
+                self.loose.insert(*function);
+            }
+        }
+        self.write(call, now, inst, args);
+        let made = results(&mut self.pool, &now.memory, inst, args);
         if let Some(facts) = self.facts.get_mut(call.0) {
-            facts.values.extend(inst.results.iter().copied().zip(made));
+            facts.note(&inst.results, made.into_iter());
         }
         After::Next
     }
@@ -673,8 +673,8 @@ impl<'a> Search<'a> {
     /// Goes on after a call with what it gives back.
     fn come_back(&mut self, call: CallId, now: &mut Now, inst: &Inst, called: CallId) -> After {
         let facts = self.facts.get(called.0);
-        if let Some(through) = facts.and_then(|facts| facts.through.clone()) {
-            let both = [now.through.clone(), through];
+        if let Some(through) = facts.and_then(|facts| facts.through.as_ref()) {
+            let both = [&now.through, through];
             now.through = Memory::join(&mut self.pool, &both, Meeting::Loop);
         }
         let facts = self.facts.get(called.0);
@@ -683,9 +683,7 @@ impl<'a> Search<'a> {
             return After::Nothing;
         };
         if let Some(facts) = self.facts.get_mut(call.0) {
-            facts
-                .values
-                .extend(inst.results.iter().copied().zip(returns.values));
+            facts.note(&inst.results, returns.values.into_iter());
         }
         now.memory = returns.memory;
         if returns.known != now.known {
@@ -700,8 +698,7 @@ impl<'a> Search<'a> {
         now.memory = Memory::lost(&mut self.pool);
         let unknown = self.pool.mix(Inputs::UNKNOWN);
         if let Some(facts) = self.facts.get_mut(call.0) {
-            let results = inst.results.iter().map(|result| (*result, unknown));
-            facts.values.extend(results);
+            facts.note(&inst.results, iter::repeat(unknown));
         }
     }
 
@@ -835,7 +832,7 @@ impl<'a> Search<'a> {
         let methods = functions(self.draft).filter(|(_, function)| function.method.is_some());
         let start = |(id, function): (FunctionId, &Function)| {
             let given = terms.iter().rev().copied();
-            let given = given.chain(core::iter::repeat(unknown));
+            let given = given.chain(iter::repeat(unknown));
             let mut values: Vec<TermId> = given.take(params_of(function)).collect();
             values.reverse();
             let start = Start {
@@ -930,10 +927,10 @@ impl<'a> Search<'a> {
     /// The terms for the parameters of a block: those that the way names, and
     /// those that are made on it.
     fn brought(&self, call: CallId, target: &Target, made: Made, own: Vec<TermId>) -> Vec<TermId> {
-        let named = self.terms(call, &target.args);
+        let named = target.args.iter().map(|arg| self.term_of(call, *arg));
         match made {
-            Made::Nothing | Made::Last => [named, own].concat(),
-            Made::First => [own, named].concat(),
+            Made::Nothing | Made::Last => named.chain(own).collect(),
+            Made::First => own.into_iter().chain(named).collect(),
         }
     }
 
@@ -967,7 +964,7 @@ impl<'a> Search<'a> {
         });
         let facts = self.facts.get_mut(call.0);
         if let Some(passed) = facts.and_then(|facts| facts.blocks.get_mut(id.0)) {
-            passed.marks = core::mem::take(&mut now.marks);
+            passed.marks = take(&mut now.marks);
             passed.ways = ways;
             passed.through = Some(now.through.clone());
             passed.returns = returns;
@@ -979,22 +976,26 @@ impl<'a> Search<'a> {
         let Some(facts) = self.facts.get(call.0) else {
             return;
         };
-        let returns = facts
-            .blocks
-            .iter()
-            .filter_map(|passed| passed.returns.clone());
-        let returns: Vec<Start> = returns.collect();
-        let through = facts
-            .blocks
-            .iter()
-            .filter_map(|passed| passed.through.clone());
-        let through: Vec<Memory> = through.collect();
-        let returns = self.join(&returns, None, Meeting::Ways);
+        let returns = facts.blocks.iter();
+        let returns = returns.filter_map(|passed| passed.returns.as_ref());
+        let returns: Vec<&Start> = returns.collect();
+        let through = facts.blocks.iter();
+        let through = through.filter_map(|passed| passed.through.as_ref());
+        let through: Vec<&Memory> = through.collect();
+        let returns = join(&mut self.pool, &returns, None, Meeting::Ways);
         let through = Memory::join(&mut self.pool, &through, Meeting::Loop);
         if let Some(facts) = self.facts.get_mut(call.0) {
             facts.returns = returns;
             facts.through = Some(through);
             facts.is_done = true;
+            // Nobody looks inside a call that is over, but for what holds there.
+            facts.saved.clear();
+            for passed in &mut facts.blocks {
+                *passed = Passed {
+                    marks: take(&mut passed.marks),
+                    ..Passed::default()
+                };
+            }
         }
     }
 
@@ -1006,8 +1007,7 @@ impl<'a> Search<'a> {
 
     fn term_of(&self, call: CallId, value: Value) -> TermId {
         let facts = self.facts.get(call.0);
-        let term = facts.and_then(|facts| facts.values.get(&value));
-        term.copied().unwrap_or(Pool::NEVER)
+        facts.map_or(Pool::NEVER, |facts| facts.term_of(value))
     }
 
     fn terms(&self, call: CallId, values: &[Value]) -> Vec<TermId> {
@@ -1039,7 +1039,39 @@ impl Plan {
             order,
             edges,
             loops,
+            places: Rc::new(Places::new(blocks)),
         }
+    }
+}
+
+impl Facts {
+    /// Nothing is known yet.
+    fn new(places: Rc<Places>) -> Self {
+        Self {
+            entry: None,
+            values: vec![Pool::NEVER; places.count()],
+            places,
+            saved: BTreeMap::new(),
+            blocks: Vec::new(),
+            returns: None,
+            through: None,
+            is_done: false,
+        }
+    }
+
+    fn note(&mut self, values: &[Value], terms: impl Iterator<Item = TermId>) {
+        for (value, term) in values.iter().zip(terms) {
+            let place = self.places.of(*value);
+            if let Some(own) = place.and_then(|place| self.values.get_mut(place)) {
+                *own = term;
+            }
+        }
+    }
+
+    fn term_of(&self, value: Value) -> TermId {
+        let place = self.places.of(value);
+        let term = place.and_then(|place| self.values.get(place));
+        term.copied().unwrap_or(Pool::NEVER)
     }
 }
 
@@ -1070,6 +1102,42 @@ fn calls_inside(draft: &Draft) -> BTreeSet<FunctionId> {
         .flat_map(|block| &block.body)
         .filter_map(Inst::called)
         .collect()
+}
+
+/// What is known where several ways meet. In a loop the inputs that were there before
+/// stay, so that this comes to an end.
+fn join(
+    pool: &mut Pool,
+    starts: &[&Start],
+    old: Option<&Start>,
+    meeting: Meeting,
+) -> Option<Start> {
+    let count = starts.first()?.values.len();
+    let mut values = Vec::with_capacity(count);
+    for place in 0..count {
+        let before = old.and_then(|old| old.values.get(place)).copied();
+        let before = before.filter(|before| {
+            matches!(meeting, Meeting::Loop) && matches!(pool.term(*before), Term::Mix(_))
+        });
+        let terms = starts.iter().filter_map(|start| start.values.get(place));
+        values.push(meet(pool, terms.copied().chain(before), meeting));
+    }
+    let mut memories: Vec<&Memory> = starts.iter().map(|start| &start.memory).collect();
+    if let (Meeting::Loop, Some(old)) = (meeting, old)
+        && is_mixed(pool, &old.memory)
+    {
+        memories.push(&old.memory);
+    }
+    Some(Start {
+        values,
+        memory: Memory::join(pool, &memories, meeting),
+        known: Known::common(starts.iter().map(|start| &start.known)),
+    })
+}
+
+/// Whether the memory can be another one after the instruction.
+fn can_write(inst: &Inst) -> bool {
+    inst.op.touch().writes != Parts::NOTHING || inst.called().is_some()
 }
 
 fn is_mixed(pool: &Pool, memory: &Memory) -> bool {

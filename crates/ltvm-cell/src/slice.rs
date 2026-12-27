@@ -81,8 +81,17 @@ impl<'a> Slice<'a> {
         if count > self.bits_left() {
             return None;
         }
-        let places = self.bits.start..self.bits.start + count;
-        Some(places.fold(0, |number, place| number << 1 | self.bit(place)))
+        let mut place = self.bits.start;
+        let end = place + count;
+        let mut number = 0;
+        while place < end {
+            let room = 8 - place % 8;
+            let taken = room.min(end - place);
+            let part = self.byte_of(place) >> (room - taken) & ((1 << taken) - 1);
+            number = number << taken | part;
+            place += taken;
+        }
+        Some(number)
     }
 
     /// Takes the next bits as a number. If fewer are left, none are taken.
@@ -143,9 +152,13 @@ impl<'a> Slice<'a> {
 
     /// Places are counted from the highest bit of the first byte.
     fn bit(self, place: usize) -> u64 {
+        self.byte_of(place) >> (7 - place % 8) & 1
+    }
+
+    /// The byte that the bit at this place lies in.
+    fn byte_of(self, place: usize) -> u64 {
         let found = self.cell.data.get(place / 8);
-        let byte = found.expect("every bit of a cell lies in its data");
-        u64::from(byte >> (7 - place % 8) & 1)
+        u64::from(*found.expect("every bit of a cell lies in its data"))
     }
 }
 

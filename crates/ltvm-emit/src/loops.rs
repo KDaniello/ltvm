@@ -29,6 +29,9 @@ use crate::{
     native::{carry_results, join_counts},
 };
 
+/// So many times more names than values are no great gaps.
+const GAPS_MAX: u32 = 8;
+
 /// Blocks that lead to each other, and those of them that are led to from
 /// outside.
 struct Circle {
@@ -58,6 +61,7 @@ impl Names {
 
 /// Makes every loop have one way in.
 pub(crate) fn prepare(mut blocks: Vec<Block>) -> Vec<Block> {
+    close_gaps(&mut blocks);
     let mut names = Names::after(&blocks);
     // The first block must not be a part of a loop itself, and a handler is set on
     // the way to a block.
@@ -70,21 +74,60 @@ pub(crate) fn prepare(mut blocks: Vec<Block>) -> Vec<Block> {
         blocks = add_first(blocks, &mut names);
     }
     let mut is_spelled = false;
-    while let Some(circle) = find_circle(&Graph::new(&blocks)) {
-        if !is_spelled {
+    let mut graph = Graph::new(&blocks);
+    while let Some(circle) = find_circle(&graph) {
+        if is_spelled {
+            add_chooser(&mut blocks, &circle, &mut names);
+        } else {
             blocks = spell_out(blocks, &mut names);
             is_spelled = true;
-            continue;
         }
-        add_chooser(&mut blocks, &circle, &mut names);
+        graph = Graph::new(&blocks);
     }
-    join_counts(&mut blocks, &mut names);
+    // Most functions have neither, and nothing below makes them.
+    let has_loops = !graph.loops.is_empty();
+    let has_handlers = !graph.handlers.is_empty();
+    if has_loops {
+        join_counts(&mut blocks, &mut names);
+    }
     skip_jumps(&mut blocks);
-    part_from_handlers(&mut blocks, &mut names);
-    add_starts(&mut blocks, &mut names);
-    carry_results(&mut blocks, &mut names);
-    part_handlers(&mut blocks, &mut names);
+    if has_handlers {
+        part_from_handlers(&mut blocks, &mut names);
+    }
+    if has_loops {
+        add_starts(&mut blocks, &mut names);
+        carry_results(&mut blocks, &mut names);
+    }
+    if has_handlers {
+        part_handlers(&mut blocks, &mut names);
+    }
     blocks
+}
+
+/// Gives new names to the values, in the same order but without gaps, if there are
+/// great ones: what is known of a value lies in a list with a place for each name.
+fn close_gaps(blocks: &mut [Block]) {
+    let mut made: Vec<Value> = blocks.iter().flat_map(Block::makes).collect();
+    made.sort_unstable();
+    let count = u32::try_from(made.len()).unwrap_or(u32::MAX);
+    let last = made.last().map_or(0, |last| last.0);
+    if last <= count.saturating_mul(GAPS_MAX) {
+        return;
+    }
+    let name = |value: &mut Value| {
+        let place = made.partition_point(|made| *made < *value);
+        *value = Value(u32::try_from(place).expect("there are fewer than the greatest name"));
+    };
+    for block in blocks {
+        block.params.iter_mut().for_each(name);
+        for inst in &mut block.body {
+            inst.args.iter_mut().chain(&mut inst.results).for_each(name);
+        }
+        block.exit.reads_mut().into_iter().for_each(name);
+        for target in targets(block) {
+            target.args.iter_mut().for_each(name);
+        }
+    }
 }
 
 /// Leads past blocks that only hand values on. Else the stack would be put into
@@ -92,7 +135,7 @@ pub(crate) fn prepare(mut blocks: Vec<Block>) -> Vec<Block> {
 fn skip_jumps(blocks: &mut [Block]) {
     for place in 1..blocks.len() {
         let id = BlockId(place);
-        let Some(block) = blocks.get(place).cloned() else {
+        let Some(block) = blocks.get(place) else {
             continue;
         };
         let Exit::Jump(next) = &block.exit else {
@@ -105,6 +148,7 @@ fn skip_jumps(blocks: &mut [Block]) {
         if !is_empty || next.block == id || !others.all(is_own) {
             continue;
         }
+        let (params, next) = (block.params.clone(), next.clone());
         for way in blocks.iter_mut().flat_map(Block::ways_mut) {
             // What an exit makes has no name yet, and only a block can give it one.
             if way.target.block != id || way.made != Made::Nothing {
@@ -112,7 +156,7 @@ fn skip_jumps(blocks: &mut [Block]) {
             }
             let given = &way.target.args;
             let args = next.args.iter().map(|arg| {
-                let place = block.params.iter().position(|param| param == arg);
+                let place = params.iter().position(|param| param == arg);
                 let given = place.and_then(|place| given.get(place));
                 given.copied().unwrap_or(*arg)
             });
@@ -144,7 +188,7 @@ fn part_from_handlers(blocks: &mut Vec<Block>, names: &mut Names) {
         let Some(handler) = handler_of(id) else {
             continue;
         };
-        let is_set_before = graph.dominator.get(id).and_then(handler_of) == Some(handler);
+        let is_set_before = graph.above(*id).as_ref().and_then(handler_of) == Some(handler);
         let is_loop = graph.loops.contains_key(id);
         if !is_loop && (is_set_before || graph.is_reached_once(*id)) {
             continue;
@@ -200,7 +244,7 @@ fn find_circle(graph: &Graph) -> Option<Circle> {
     while let Some(region) = regions.pop() {
         for circle in circles(graph, &region) {
             let is_entry = |id: &&BlockId| {
-                let mut before = graph.before.get(id).into_iter().flatten();
+                let mut before = graph.before(**id).iter();
                 before.any(|from| !circle.contains(from))
             };
             let entries: Vec<BlockId> = circle.iter().filter(is_entry).copied().collect();
@@ -223,8 +267,8 @@ fn circles(graph: &Graph, region: &BTreeSet<BlockId>) -> Vec<BTreeSet<BlockId>> 
     let mut found = Vec::new();
     let mut left = region.clone();
     while let Some(start) = left.first().copied() {
-        let forward = reached(&graph.after, start, &left);
-        let backward = reached(&graph.before, start, &left);
+        let forward = reached(|id| graph.after(id), start, &left);
+        let backward = reached(|id| graph.before(id), start, &left);
         let circle: BTreeSet<BlockId> = forward.intersection(&backward).copied().collect();
         for id in &circle {
             left.remove(id);
@@ -239,15 +283,15 @@ fn circles(graph: &Graph, region: &BTreeSet<BlockId>) -> Vec<BTreeSet<BlockId>> 
 
 /// The blocks that a step or more leads to. The start is among them only if
 /// something leads back to it.
-fn reached(
-    ways: &BTreeMap<BlockId, Vec<BlockId>>,
+fn reached<'a>(
+    ways: impl Fn(BlockId) -> &'a [BlockId],
     start: BlockId,
     region: &BTreeSet<BlockId>,
 ) -> BTreeSet<BlockId> {
     let mut found = BTreeSet::new();
     let mut left = vec![start];
     while let Some(id) = left.pop() {
-        for next in ways.get(&id).into_iter().flatten() {
+        for next in ways(id) {
             if region.contains(next) && found.insert(*next) {
                 left.push(*next);
             }
@@ -264,7 +308,7 @@ fn spell_out(mut blocks: Vec<Block>, names: &mut Names) -> Vec<Block> {
     let mut own: Vec<BTreeMap<Value, Value>> = Vec::new();
     for place in 0..blocks.len() {
         let read = live.before(BlockId(place));
-        own.push(read.iter().map(|value| (*value, names.next())).collect());
+        own.push(read.iter().map(|value| (value, names.next())).collect());
     }
     for (place, block) in blocks.iter_mut().enumerate() {
         let here = own.get(place).expect("every block has its names");
@@ -438,7 +482,7 @@ fn part_handlers(blocks: &mut Vec<Block>, names: &mut Names) {
             found.push((*id, target.block, first_under(blocks, &graph, *id)));
         }
     }
-    let ways = |handler: BlockId| graph.before.get(&handler).map_or(0, Vec::len);
+    let ways = |handler: BlockId| graph.before(handler).len();
     let same = |handler: BlockId, first: BlockId| {
         let same = |known: &&(BlockId, BlockId, BlockId)| (known.1, known.2) == (handler, first);
         found.iter().filter(same).count()
@@ -465,10 +509,10 @@ fn part_handlers(blocks: &mut Vec<Block>, names: &mut Names) {
 fn first_under(blocks: &[Block], graph: &Graph, id: BlockId) -> BlockId {
     let handler_of = |id: BlockId| blocks.get(id.0).and_then(|block| block.handler.as_ref());
     let mut first = id;
-    while let Some(above) = graph.dominator.get(&first)
-        && handler_of(*above) == handler_of(id)
+    while let Some(above) = graph.above(first)
+        && handler_of(above) == handler_of(id)
     {
-        first = *above;
+        first = above;
     }
     first
 }

@@ -15,8 +15,10 @@
 
 use alloc::{
     collections::{BTreeMap, BTreeSet},
+    rc::Rc,
     vec::Vec,
 };
+use core::mem::take;
 
 use ltvm::{Below, BlockId, Target, Value};
 
@@ -40,21 +42,32 @@ pub(crate) struct State {
     pub(crate) below: Below,
 }
 
-/// A state without its values.
+/// A state without its values. Where the stack holds one, nothing is written down.
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct Shape {
     at: ContId,
     registers: Registers,
-    slots: Vec<Slot>,
-    kept: Vec<Slot>,
     below: Below,
+    /// How many slots the stack has, and how many are kept.
+    height: usize,
+    kept: usize,
+    /// What is no value, with its place: first on the stack, then above it among what
+    /// is kept.
+    known: Vec<(usize, Slot)>,
+}
+
+/// How a block starts.
+struct Start {
+    shape: Rc<Shape>,
+    /// The name of its first value. The others follow in the order of the parameters.
+    first: Value,
 }
 
 #[derive(Default)]
 pub(crate) struct Sketch {
     /// How every block starts. The list grows as blocks are lifted.
-    states: Vec<State>,
-    known: BTreeMap<Shape, BlockId>,
+    starts: Vec<Start>,
+    known: BTreeMap<Rc<Shape>, BlockId>,
     named: u32,
     /// Whether the function may come back with other code in the registers
     /// than its caller had there.
@@ -102,10 +115,32 @@ impl State {
 
     /// Every value it holds, in the order of the parameters: what is kept
     /// from the newest on, then the stack from the bottom up.
-    pub(crate) fn values(&mut self) -> Vec<&mut Value> {
-        let kept = self.kept.iter_mut().rev().filter_map(Slot::value_mut);
-        let slots = self.stack.values();
-        kept.chain(slots).collect()
+    pub(crate) fn values(&self) -> impl Iterator<Item = Value> {
+        let kept = self.kept.iter().rev().chain(self.stack.slots());
+        kept.filter_map(|slot| match slot {
+            Slot::Value(value) => Some(*value),
+            Slot::Number(_) | Slot::Null | Slot::Code(_) | Slot::Methods => None,
+        })
+    }
+
+    /// The same in a list that takes no more memory than they do: there is one for every
+    /// way of a function, and each has the whole stack in it.
+    pub(crate) fn listed(&self) -> Vec<Value> {
+        let mut list = Vec::with_capacity(self.values().count());
+        list.extend(self.values());
+        list
+    }
+
+    /// Gives all that it holds to the code that runs next. What is left here only tells
+    /// what the registers hold and whether something was missing.
+    pub(crate) fn hand_over(&mut self) -> Self {
+        Self {
+            at: self.at,
+            registers: self.registers,
+            stack: self.stack.hand_over(),
+            kept: take(&mut self.kept),
+            below: self.below,
+        }
     }
 
     /// Every place that is known to hold a number or a null.
@@ -115,16 +150,43 @@ impl State {
     }
 
     fn shape(&self) -> Shape {
-        let nameless = |slot: &Slot| match slot {
-            Slot::Value(_) => Slot::Value(Value(0)),
-            Slot::Number(_) | Slot::Null | Slot::Code(_) | Slot::Methods => *slot,
-        };
+        let slots = self.stack.slots().iter().chain(&self.kept).enumerate();
+        let known = slots.filter(|(_, slot)| !matches!(slot, Slot::Value(_)));
         Shape {
             at: self.at,
             registers: self.registers,
-            slots: self.stack.slots().iter().map(nameless).collect(),
-            kept: self.kept.iter().map(nameless).collect(),
             below: self.below,
+            height: self.stack.slots().len(),
+            kept: self.kept.len(),
+            known: known.map(|(place, slot)| (place, *slot)).collect(),
+        }
+    }
+}
+
+impl Start {
+    fn state(&self) -> State {
+        let Self { shape, first } = self;
+        let mut names = (first.0..).map(Value);
+        let mut slot_at = |place: usize| {
+            let known = shape
+                .known
+                .binary_search_by_key(&place, |(place, _)| *place);
+            let known = known.ok().and_then(|known| shape.known.get(known));
+            known.map_or_else(
+                || Slot::Value(names.next().expect("the names were given")),
+                |(_, slot)| *slot,
+            )
+        };
+        // The names are given in the order of the parameters, as `values` tells them.
+        let kept = shape.height..shape.height + shape.kept;
+        let mut kept: Vec<Slot> = kept.rev().map(&mut slot_at).collect();
+        kept.reverse();
+        State {
+            at: shape.at,
+            registers: shape.registers,
+            stack: Stack::new((0..shape.height).map(slot_at).collect()),
+            kept,
+            below: shape.below,
         }
     }
 }
@@ -139,26 +201,31 @@ impl Sketch {
         value
     }
 
-    pub(crate) fn state(&self, block: BlockId) -> Option<&State> {
-        self.states.get(block.0)
+    /// The state in which a block starts, if the block is found.
+    pub(crate) fn state(&self, block: BlockId) -> Option<State> {
+        self.starts.get(block.0).map(Start::state)
+    }
+
+    /// What the registers hold as the function starts.
+    pub(crate) fn first_registers(&self) -> Option<Registers> {
+        self.starts.first().map(|start| start.shape.registers)
     }
 
     /// The block that starts so, with the values it is given now.
-    pub(crate) fn target(&mut self, mut state: State) -> Target {
-        let args = state.values().iter().map(|value| **value).collect();
-        let shape = state.shape();
+    pub(crate) fn target(&mut self, state: &State) -> Target {
+        let args = state.listed();
+        let shape = Rc::new(state.shape());
         if let Some(block) = self.known.get(&shape) {
-            return Target {
-                block: *block,
-                args,
-            };
+            let block = *block;
+            return Target { block, args };
         }
-        let block = BlockId(self.states.len());
-        for value in state.values() {
-            *value = self.new_value();
+        let block = BlockId(self.starts.len());
+        let first = Value(self.named);
+        for _ in &args {
+            self.new_value();
         }
-        self.known.insert(shape, block);
-        self.states.push(state);
+        self.known.insert(Rc::clone(&shape), block);
+        self.starts.push(Start { shape, first });
         Target { block, args }
     }
 }

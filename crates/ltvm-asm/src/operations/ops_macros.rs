@@ -68,16 +68,19 @@ macro_rules! ops {
     )*) => {
         $(
             $(#[$doc])*
-            pub const $constant: $crate::op::Op = $crate::op::Op::new(
-                $code,
-                $bits,
-                $name,
-                &[$($layout),*],
-                effect!($(($($take),*) ($($give),*) $(($($no),*))?)? $([$($step),*])? $(does $effect)?),
-                $crate::op::Version(0 $(+ $version)?),
-            )
-            $(.touching($reads, $writes))?
-            $(.$mark())?;
+            pub const $constant: $crate::op::Op = {
+                const ROW: $crate::op::Row = $crate::op::Row::new(
+                    $code,
+                    $bits,
+                    $name,
+                    &[$($layout),*],
+                    effect!($(($($take),*) ($($give),*) $(($($no),*))?)? $([$($step),*])? $(does $effect)?),
+                    $crate::op::Version(0 $(+ $version)?),
+                )
+                $(.touching($reads, $writes))?
+                $(.$mark())?;
+                $crate::op::Op::new(&ROW)
+            };
         )*
 
         pub(super) const OPS: &[$crate::op::Op] = &[$($constant),*];

@@ -32,6 +32,7 @@
 
 use alloc::{
     collections::{BTreeMap, BTreeSet},
+    rc::Rc,
     vec,
     vec::Vec,
 };
@@ -48,9 +49,11 @@ use crate::{
     loops::prepare,
     module::Cells,
     native::Natives,
-    place::{Callee, KEY_BITS, Layouts, Placer, Subject, jump_by_table},
+    place::{KEY_BITS, Placer, jump_by_table},
     shape::{Bodies, COPIED_BITS_MAX, shape},
     stack::Moves,
+    subject::{Around, Callee, Subject},
+    trace::Layouts,
 };
 
 /// How often a function is written anew to get a better order on the stack.
@@ -71,7 +74,7 @@ pub fn emit(module: &Module) -> Result<Code, Error> {
     if *coverage == Coverage::Partial {
         return Err(Error::MissingMethods);
     }
-    let mut cells = Cells::new(cells);
+    let cells = Cells::new(cells);
     let mut bodies = Bodies::new(find_standing(functions));
     let moves = Moves::new();
     let callees: Vec<Callee> = functions.iter().map(Callee::new).collect();
@@ -79,7 +82,7 @@ pub fn emit(module: &Module) -> Result<Code, Error> {
         let function = functions
             .get(id.0)
             .expect("the order is of these functions");
-        let body = emit_function(id, function, &callees, &moves, &mut cells, &mut bodies)?;
+        let body = emit_function(id, function, &callees, &moves, &cells, &mut bodies)?;
         bodies.set(id, body);
     }
     // A call can go through the entry if it only looks for a method: `c3` holds
@@ -151,7 +154,7 @@ fn emit_function(
     function: &Function,
     callees: &[Callee],
     moves: &Moves,
-    cells: &mut Cells,
+    cells: &Cells,
     bodies: &mut Bodies,
 ) -> Result<Body, Error> {
     let is_unknown = |block: &Block| matches!(block.exit, Exit::Unknown { .. });
@@ -165,29 +168,28 @@ fn emit_function(
     let blocks = prepare(function.blocks.clone());
     let graph = Graph::new(&blocks);
     let natives = Natives::find(&blocks, &graph);
-    let subject = Subject {
-        id,
-        blocks: &blocks,
-        graph: &graph,
-        natives: &natives,
-        callees,
-    };
+    let around = Around { id, callees, cells };
+    let subject = Subject::new(&blocks, &graph, &natives, around)?;
     // The orders of all blocks change at once, so a try can be worse than the one
     // before, and the next one better than both.
     let mut tried = vec![Layouts::new()];
-    let mut best = Placer::new(&subject, moves, cells, &Layouts::new())?.place()?;
-    let mut wishes = best.wishes.clone();
+    let first = Placer::new(&subject, moves, &Layouts::new(), None).place()?;
+    let mut last = Rc::new(first);
+    let mut best = Rc::clone(&last);
+    let mut wishes = last.wishes.clone();
     while tried.len() <= TRIES && !tried.contains(&wishes) {
-        let next = Placer::new(&subject, moves, cells, &wishes)?.place();
+        let next = Placer::new(&subject, moves, &wishes, Some(&last)).place();
         tried.push(wishes);
         // An order that suits all ways can still be too deep somewhere.
         let Ok(next) = next else { break };
         wishes = next.wishes.clone();
-        if next.gas < best.gas {
-            best = next;
+        last = Rc::new(next);
+        if last.gas < best.gas {
+            best = Rc::clone(&last);
         }
     }
-    let body = shape(&graph, &natives, &best.blocks, bodies);
+    let placed = best.blocks.iter().map(|(id, trace)| (*id, &trace.placed));
+    let body = shape(&graph, &natives, &placed.collect(), bodies);
     if is_caller_lost(&blocks, &graph) {
         return enclose(id, function, body, bodies);
     }
@@ -233,7 +235,7 @@ fn is_caller_lost(blocks: &[Block], graph: &Graph) -> bool {
     let mut seen = BTreeSet::new();
     while let Some(id) = left.pop() {
         if seen.insert(id) {
-            left.extend(graph.after.get(&id).into_iter().flatten());
+            left.extend(graph.after(id));
         }
     }
     let mut reached = seen.iter().filter_map(|id| blocks.get(id.0));

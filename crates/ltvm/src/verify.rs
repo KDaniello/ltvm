@@ -23,6 +23,7 @@ use alloc::{
     vec,
     vec::Vec,
 };
+use core::mem::take;
 
 use ltvm_asm::{Amount, BodyId, Change, Control, Effect, MethodId, Operand, Register, control};
 use ltvm_cell::Builder;
@@ -34,6 +35,7 @@ use crate::{
     flow::Flow,
     inst::{Immediate, Inst},
     module::{Draft, Function, FunctionId},
+    places::Places,
     signature::Signature,
 };
 
@@ -53,6 +55,8 @@ struct Checker<'a> {
     /// Every cell as it would be written. None if it cannot be.
     cells: Vec<Option<ltvm_cell::CellId>>,
     faults: Vec<Fault>,
+    /// The constants of one instruction while they are looked at.
+    operands: Vec<Operand>,
 }
 
 /// One function while it is looked at.
@@ -60,7 +64,8 @@ struct Scope<'a> {
     id: FunctionId,
     blocks: &'a [Block],
     flow: Flow,
-    homes: BTreeMap<Value, Home>,
+    places: Places,
+    homes: Vec<Option<Home>>,
 }
 
 /// Where a value is made.
@@ -162,11 +167,13 @@ impl<'a> Checker<'a> {
             self.report(Place::Function(id), Rule::NoBlocks);
             return;
         }
+        let places = Places::new(blocks);
         let scope = Scope {
             id,
             blocks,
             flow: Flow::new(blocks),
-            homes: find_homes(blocks),
+            homes: find_homes(blocks, &places),
+            places,
         };
         for (place, block) in blocks.iter().enumerate() {
             self.check_block(&scope, BlockId(place), block);
@@ -217,7 +224,7 @@ impl<'a> Checker<'a> {
                 step: at.step,
                 index,
             };
-            if scope.homes.get(value) != Some(&home) {
+            if scope.home_of(*value) != Some(home) {
                 self.report_at(at, Rule::MadeTwice(*value));
             }
             if value.0 > VALUE_MAX {
@@ -228,11 +235,11 @@ impl<'a> Checker<'a> {
 
     fn check_reads(&mut self, scope: &Scope<'_>, at: Spotted, values: &[Value]) {
         for value in values {
-            let Some(home) = scope.homes.get(value) else {
+            let Some(home) = scope.home_of(*value) else {
                 self.report_at(at, Rule::NeverMade(*value));
                 continue;
             };
-            if !scope.is_known(*home, at) {
+            if !scope.is_known(home, at) {
                 self.report_at(at, Rule::MadeElsewhere(*value));
             }
         }
@@ -403,9 +410,13 @@ impl<'a> Checker<'a> {
     fn check_immediates(&mut self, at: Spotted, inst: &Inst) {
         // Without a cell that cannot be, nobody can tell. It has a fault of its
         // own.
-        let operands = inst.immediates.iter().map(|part| self.operand(part));
-        let operands: Option<Vec<Operand>> = operands.collect();
-        if let Some(index) = operands.and_then(|operands| inst.op.misfit(&operands)) {
+        let mut operands = take(&mut self.operands);
+        operands.extend(inst.immediates.iter().map_while(|part| self.operand(part)));
+        let is_whole = operands.len() == inst.immediates.len();
+        let misfit = inst.op.misfit(&operands).filter(|_| is_whole);
+        operands.clear();
+        self.operands = operands;
+        if let Some(index) = misfit {
             let op = inst.op;
             self.report_at(at, Rule::WrongImmediate { op, index });
         }
@@ -452,6 +463,11 @@ impl<'a> Checker<'a> {
 }
 
 impl Scope<'_> {
+    /// None if no block makes the value.
+    fn home_of(&self, value: Value) -> Option<Home> {
+        self.homes.get(self.places.of(value)?).copied().flatten()
+    }
+
     /// Whether every way to the place goes through where the value is made.
     fn is_known(&self, home: Home, at: Spotted) -> bool {
         if home.block == at.block {
@@ -469,7 +485,7 @@ impl Scope<'_> {
 
     /// The number that the value is, if an instruction pushes it.
     fn number(&self, value: Value) -> Option<i64> {
-        let home = self.homes.get(&value)?;
+        let home = self.home_of(value)?;
         let body = &self.blocks.get(home.block.0)?.body;
         body.get(home.step.checked_sub(1)?)?.pushed_number()
     }
@@ -485,6 +501,7 @@ pub(crate) fn find_faults(draft: &Draft) -> Vec<Fault> {
             .collect(),
         cells: vec![None; draft.cells.len()],
         faults: Vec::new(),
+        operands: Vec::new(),
     };
     checker.check_cells();
     if draft.functions.is_empty() {
@@ -500,6 +517,9 @@ pub(crate) fn find_faults(draft: &Draft) -> Vec<Fault> {
 /// The cells that lead to themselves, and those that lead to them. References to
 /// cells that are not there are not followed.
 fn find_endless(cells: &[Cell]) -> BTreeSet<CellId> {
+    if bottom_up(cells).len() == cells.len() {
+        return BTreeSet::new();
+    }
     let mut whole = cells.to_vec();
     for cell in &mut whole {
         cell.data.refs.retain(|below| cells.get(below.0).is_some());
@@ -512,13 +532,14 @@ fn find_endless(cells: &[Cell]) -> BTreeSet<CellId> {
 }
 
 /// The first place where each value is made.
-fn find_homes(blocks: &[Block]) -> BTreeMap<Value, Home> {
-    let mut homes = BTreeMap::new();
+fn find_homes(blocks: &[Block], places: &Places) -> Vec<Option<Home>> {
+    let mut homes = vec![None; places.count()];
     for (place, block) in blocks.iter().enumerate() {
         let results = block.body.iter().map(|inst| &inst.results);
         for (step, values) in [&block.params].into_iter().chain(results).enumerate() {
             for (index, value) in values.iter().enumerate() {
-                homes.entry(*value).or_insert(Home {
+                let home = places.of(*value).and_then(|place| homes.get_mut(place));
+                home.expect("every value has a place").get_or_insert(Home {
                     block: BlockId(place),
                     step,
                     index,

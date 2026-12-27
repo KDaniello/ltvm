@@ -11,6 +11,7 @@ use alloc::{
     vec,
     vec::Vec,
 };
+use core::mem;
 
 use ltvm::{Block, BlockId, Draft, Flow, Function, FunctionId, Inst, Made, Module, Op, Value};
 use ltvm_asm::{Parts, cell, dictionary};
@@ -24,6 +25,44 @@ const HALVES: [(Op, usize, Op); 5] = [
     (dictionary::LDDICT, 1, dictionary::PLDDICT),
     (dictionary::LDDICT, 0, dictionary::SKIPDICT),
 ];
+
+/// Which of the values that a function makes are marked.
+struct Marks {
+    /// All of them in order. A name is mostly the place of the value too.
+    values: Vec<Value>,
+    is_marked: Vec<bool>,
+}
+
+impl Marks {
+    fn new(blocks: &[Block]) -> Self {
+        let mut values: Vec<Value> = blocks.iter().flat_map(Block::makes).collect();
+        if !values.is_sorted() {
+            values.sort_unstable();
+        }
+        Self {
+            is_marked: vec![false; values.len()],
+            values,
+        }
+    }
+
+    fn place_of(&self, value: Value) -> Option<usize> {
+        let named = usize::try_from(value.0).ok();
+        let named = named.filter(|place| self.values.get(*place) == Some(&value));
+        named.or_else(|| self.values.binary_search(&value).ok())
+    }
+
+    fn has(&self, value: Value) -> bool {
+        let place = self.place_of(value);
+        place.and_then(|place| self.is_marked.get(place)) == Some(&true)
+    }
+
+    /// Whether the value was not marked before.
+    fn mark(&mut self, value: Value) -> bool {
+        let place = self.place_of(value);
+        let own = place.and_then(|place| self.is_marked.get_mut(place));
+        own.is_some_and(|own| !mem::replace(own, true))
+    }
+}
 
 /// Drops blocks that are not reached, values that are not read, and functions
 /// that nobody can run.
@@ -62,26 +101,26 @@ fn drop_values(blocks: &mut [Block]) {
     let needed = find_needed(blocks);
     let params: Vec<Vec<Value>> = blocks.iter().map(|block| block.params.clone()).collect();
     for block in blocks.iter_mut() {
-        let is_needed = |inst: &Inst| inst.results.iter().any(|value| needed.contains(value));
+        let is_needed = |inst: &Inst| inst.results.iter().any(|value| needed.has(*value));
         block.body.retain(|inst| is_kept(inst) || is_needed(inst));
         for inst in &mut block.body {
             give_less(inst, &needed);
         }
-        block.params.retain(|param| needed.contains(param));
+        block.params.retain(|param| needed.has(*param));
         for way in block.ways_mut() {
             let first = usize::from(way.made == Made::First);
             let params = params.get(way.target.block.0).into_iter().flatten();
             let mut params = params.skip(first);
             let args = &mut way.target.args;
-            args.retain(|_| params.next().is_none_or(|param| needed.contains(param)));
+            args.retain(|_| params.next().is_none_or(|param| needed.has(*param)));
         }
     }
 }
 
-fn give_less(inst: &mut Inst, needed: &BTreeSet<Value>) {
+fn give_less(inst: &mut Inst, needed: &Marks) {
     let is_unread = |place: usize| {
         let value = inst.results.get(place);
-        value.is_some_and(|value| !needed.contains(value))
+        value.is_some_and(|value| !needed.has(*value))
     };
     let mut halves = HALVES.iter().filter(|(op, _, _)| *op == inst.op);
     if let Some((_, place, op)) = halves.find(|(_, place, _)| is_unread(*place)) {
@@ -92,49 +131,57 @@ fn give_less(inst: &mut Inst, needed: &BTreeSet<Value>) {
 
 /// All values that something depends on. One that is only handed on to a
 /// parameter is needed if the parameter is.
-fn find_needed(blocks: &[Block]) -> BTreeSet<Value> {
-    let mut needed = find_fixed(blocks);
+fn find_needed(blocks: &[Block]) -> Marks {
+    let mut needed = Marks::new(blocks);
+    mark_fixed(blocks, &mut needed);
     let mut is_changed = true;
     while is_changed {
-        let before = needed.len();
+        is_changed = false;
+        let mut need = |needed: &mut Marks, value: Value| is_changed |= needed.mark(value);
         for block in blocks.iter().rev() {
-            needed.extend(block.exit.reads());
+            for value in block.exit.reads() {
+                need(&mut needed, value);
+            }
             for way in block.ways() {
                 let first = usize::from(way.made == Made::First);
                 let target = blocks.get(way.target.block.0).into_iter();
                 let params = target.flat_map(|block| &block.params).skip(first);
-                let handed = way.target.args.iter().zip(params);
-                let handed = handed.filter(|(_, param)| needed.contains(param));
-                let handed: Vec<Value> = handed.map(|(arg, _)| *arg).collect();
-                needed.extend(handed);
+                for (arg, param) in way.target.args.iter().zip(params) {
+                    if needed.has(*param) {
+                        need(&mut needed, *arg);
+                    }
+                }
             }
             for inst in block.body.iter().rev() {
-                if is_kept(inst) || inst.results.iter().any(|value| needed.contains(value)) {
-                    needed.extend(&inst.args);
+                if is_kept(inst) || inst.results.iter().any(|value| needed.has(*value)) {
+                    inst.args.iter().for_each(|arg| need(&mut needed, *arg));
                 }
             }
         }
-        is_changed = needed.len() != before;
     }
     needed
 }
 
 /// Parameters that stay even if nobody reads them: those of the first block take
 /// what the caller brings, and an exit gives what it makes.
-fn find_fixed(blocks: &[Block]) -> BTreeSet<Value> {
+fn mark_fixed(blocks: &[Block], needed: &mut Marks) {
     let first = blocks.first().into_iter().flat_map(|block| &block.params);
-    let mut fixed: BTreeSet<Value> = first.copied().collect();
+    for param in first {
+        needed.mark(*param);
+    }
     for way in blocks.iter().flat_map(Block::ways) {
         let target = blocks.get(way.target.block.0);
         let params = target.map_or(&[][..], |block| &block.params);
         let named = way.target.args.len().min(params.len());
-        fixed.extend(match way.made {
+        let made = match way.made {
             Made::Nothing => &[],
             Made::First => params.split_at(params.len() - named).0,
             Made::Last => params.split_at(named).1,
-        });
+        };
+        for param in made {
+            needed.mark(*param);
+        }
     }
-    fixed
 }
 
 /// Whether the instruction does something besides giving values.

@@ -3,9 +3,7 @@
 
 use alloc::{collections::BTreeSet, vec, vec::Vec};
 
-use ltvm::{
-    Below, Block, BlockId, ErrorCode, Exit, ExitCode, Immediate, Inst, Reason, Target, Value,
-};
+use ltvm::{Below, Block, ErrorCode, Exit, ExitCode, Immediate, Inst, Reason, Target, Value};
 use ltvm_asm::{
     BodyId, Command, Effect, End, Int, Op, Operand, Register, When, arithmetic, cell, control,
     tuple,
@@ -43,8 +41,8 @@ pub(crate) struct Path<'p, 'a> {
     /// The registers with code that a function called here may change before it
     /// fails.
     pub(crate) lost: BTreeSet<usize>,
-    /// The code after the command that is being lifted.
-    pub(crate) next: ContId,
+    /// The code after the command that is being lifted: see [`Path::next`].
+    after: Kind,
     /// The instructions whose numbers have told the command what to do.
     constants: Vec<usize>,
 }
@@ -56,7 +54,7 @@ impl<'p, 'a> Path<'p, 'a> {
         state: State,
     ) -> Self {
         Self {
-            next: state.at,
+            after: contract.conts.cont(state.at).kind,
             before: state.stack.clone(),
             insts_before: 0,
             lost: BTreeSet::new(),
@@ -70,15 +68,17 @@ impl<'p, 'a> Path<'p, 'a> {
     }
 
     pub(crate) fn block(mut self) -> Result<(Block, Vec<Passed>), Halt> {
-        let params = self.state.values().iter().map(|value| **value).collect();
-        let start = self.state.clone();
+        let params = self.state.listed();
+        let start = self
+            .has_handler(self.state.registers.0)
+            .then(|| self.state.clone());
         self.note_changes();
         let exit = match self.follow() {
             Ok(exit) => exit,
             Err(Halt::Stop(reason)) => self.unknown(reason)?,
             Err(halt) => return Err(halt),
         };
-        let handler = self.handler(start);
+        let handler = start.map(|start| self.handler(start));
         let block = Block {
             params,
             body: self.insts,
@@ -90,11 +90,8 @@ impl<'p, 'a> Path<'p, 'a> {
 
     /// Where an error goes: to `c2`, with the stack emptied and the other
     /// registers as they were at the start of the block.
-    fn handler(&mut self, mut state: State) -> Option<Target> {
+    fn handler(&mut self, mut state: State) -> Target {
         let [_, _, c2, _] = state.registers.0;
-        if self.contract.conts.cont(c2).kind == Kind::Fail {
-            return None;
-        }
         for register in &self.lost {
             if let Some(code) = state.registers.0.get_mut(*register) {
                 *code = self.contract.conts.plain(Kind::Unknown);
@@ -105,15 +102,21 @@ impl<'p, 'a> Path<'p, 'a> {
         state.stack = Stack::new(thrown.map(Slot::Value).to_vec());
         let mut target = self.target(state, c2);
         target.args.truncate(target.args.len() - thrown.len());
-        Some(target)
+        target
+    }
+
+    /// The code after the command that is being lifted. Most commands go on there by
+    /// themselves and never ask.
+    pub(crate) fn next(&mut self) -> ContId {
+        self.contract.conts.plain(self.after)
     }
 
     /// Notes which registers with code are not as the function found them.
     fn note_changes(&mut self) {
-        let Some(start) = self.sketch.state(BlockId(0)) else {
+        let Some(start) = self.sketch.first_registers() else {
             return;
         };
-        let pairs = start.registers.0.into_iter().zip(self.state.registers.0);
+        let pairs = start.0.into_iter().zip(self.state.registers.0);
         let changed = pairs
             .enumerate()
             .skip(1)
@@ -158,9 +161,9 @@ impl<'p, 'a> Path<'p, 'a> {
     }
 
     fn leave(&mut self) -> Result<Exit, Halt> {
-        let start = self.sketch.state(BlockId(0));
+        let start = self.sketch.first_registers();
         self.sketch.leaks |= start.is_some_and(|start| {
-            let [_, start @ ..] = start.registers.0;
+            let [_, start @ ..] = start.0;
             let [_, now @ ..] = self.state.registers.0;
             start != now
         });
@@ -176,7 +179,8 @@ impl<'p, 'a> Path<'p, 'a> {
         self.check_depth()?;
         let left = self.state.clone();
         self.returns_to(body, self.state.at);
-        self.fork(is_over, (left, after), (self.state.clone(), body))
+        let again = self.state.hand_over();
+        self.fork(is_over, (left, after), (again, body))
     }
 
     fn turn_while(
@@ -199,7 +203,8 @@ impl<'p, 'a> Path<'p, 'a> {
             turn: Turn::Body,
         });
         self.returns_to(body, turned);
-        self.fork(goes_on, (self.state.clone(), body), (left, after))
+        let again = self.state.hand_over();
+        self.fork(goes_on, (again, body), (left, after))
     }
 
     /// Follows a body and those that go on after it. That a body has ended is
@@ -280,7 +285,7 @@ impl<'p, 'a> Path<'p, 'a> {
     ) -> Result<Option<Exit>, Halt> {
         for (place, command) in commands.iter().enumerate().skip(from) {
             let at = place + 1;
-            self.next = self.contract.conts.plain(Kind::Code { body: id, at });
+            self.after = Kind::Code { body: id, at };
             self.remember();
             self.commands.push(Passed {
                 body: id,
@@ -307,7 +312,8 @@ impl<'p, 'a> Path<'p, 'a> {
             self.note_changes();
             // The handler of a block does not change on the way through it.
             if self.has_handler(registers.0) {
-                return Ok(Some(self.jump(self.next)));
+                let next = self.next();
+                return Ok(Some(self.jump(next)));
             }
         }
         Ok(None)
@@ -324,7 +330,7 @@ impl<'p, 'a> Path<'p, 'a> {
 
     /// If what comes next is not understood, the block ends as it is now.
     fn remember(&mut self) {
-        self.before = self.state.stack.clone();
+        self.before.copy(&self.state.stack);
         self.insts_before = self.insts.len();
         self.constants.clear();
     }
@@ -361,10 +367,11 @@ impl<'p, 'a> Path<'p, 'a> {
             }
             Effect::Either { takes, yes, no } => {
                 let inst = self.take(command, takes.len())?;
+                let (well, badly) = (self.state.clone(), self.state.hand_over());
                 return Ok(Some(Exit::Either {
                     inst,
-                    yes: self.outcome(yes.len(), -1),
-                    no: self.outcome(no.len(), 0),
+                    yes: self.outcome(well, yes.len(), -1),
+                    no: self.outcome(badly, no.len(), 0),
                 }));
             }
             Effect::Nulls { count, when, under } => return self.nulls(count, when, under),
@@ -414,9 +421,15 @@ impl<'p, 'a> Path<'p, 'a> {
 
     /// Takes so many values from the stack.
     pub(crate) fn args(&mut self, takes: usize) -> Result<Vec<Value>, Halt> {
-        let args = self.state.stack.take(takes);
+        self.state.stack.top(takes);
         self.check_depth()?;
-        args.into_iter().map(|slot| self.value(slot)).collect()
+        let mut args = Vec::with_capacity(takes);
+        for place in (0..takes).rev() {
+            let slot = self.state.stack.slots().iter().rev().nth(place).copied();
+            args.push(self.value(slot.expect("so many are there now"))?);
+        }
+        self.state.stack.drop(takes);
+        Ok(args)
     }
 
     /// The number on the stack, if it is known here, and the instruction that
@@ -464,16 +477,11 @@ impl<'p, 'a> Path<'p, 'a> {
         let mut places = core::mem::take(&mut self.constants);
         places.sort_unstable();
         for place in places.into_iter().rev() {
-            let mut held: Vec<Value> = self
-                .state
-                .values()
-                .into_iter()
-                .map(|value| *value)
-                .collect();
             let mut later = self.insts.iter().skip(place);
             let results = later.next().map_or(&[][..], |inst| &inst.results);
-            held.extend(later.flat_map(|inst| &inst.args));
-            if !results.iter().any(|result| held.contains(result)) {
+            let read = later.flat_map(|inst| &inst.args).copied();
+            let mut held = self.state.values().chain(read);
+            if !held.any(|value| results.contains(&value)) {
                 self.insts.remove(place);
                 let later = self
                     .commands
@@ -554,8 +562,11 @@ impl<'p, 'a> Path<'p, 'a> {
 
     /// Everything on the stack, by name.
     pub(crate) fn all_values(&mut self) -> Result<Vec<Value>, Halt> {
-        let slots = self.state.stack.slots().to_vec();
-        slots.into_iter().map(|slot| self.value(slot)).collect()
+        let slots = self.state.stack.hand_over();
+        let values = slots.slots().iter().map(|slot| self.value(*slot));
+        let values = values.collect();
+        self.state.stack = slots;
+        values
     }
 
     /// The end of a block that is not understood. Code whose way back is
@@ -564,8 +575,8 @@ impl<'p, 'a> Path<'p, 'a> {
         // What the last command has pushed for itself is not needed.
         self.insts.truncate(self.insts_before);
         let mut values = Vec::new();
-        for slot in self.before.slots().to_vec() {
-            match self.value(slot) {
+        for slot in self.before.hand_over().slots() {
+            match self.value(*slot) {
                 Ok(value) => values.push(value),
                 Err(Halt::Stop(_)) => {}
                 Err(halt) => return Err(halt),
@@ -584,13 +595,13 @@ impl<'p, 'a> Path<'p, 'a> {
     }
 
     /// The block after an instruction that has left so many values and a flag.
-    fn outcome(&mut self, gives: usize, flag: i64) -> Target {
-        let mut state = self.state.clone();
+    fn outcome(&mut self, mut state: State, gives: usize, flag: i64) -> Target {
         for _ in 0..gives {
             state.stack.push(Slot::Value(self.sketch.new_value()));
         }
         state.stack.push(Slot::Number(flag));
-        let mut target = self.target(state, self.next);
+        let next = self.next();
+        let mut target = self.target(state, next);
         target.args.truncate(target.args.len() - gives);
         target
     }
@@ -603,13 +614,13 @@ impl<'p, 'a> Path<'p, 'a> {
         let mut filled = self.state.clone();
         let under = usize::from(under) + 1;
         filled.stack.insert(Slot::Null, usize::from(count), under);
-        let kept = self.state.clone();
+        let kept = self.state.hand_over();
         let (yes, no) = match when {
             When::Always | When::NotZero => (filled, kept),
             When::Zero => (kept, filled),
         };
-        self.fork(number, (yes, self.next), (no, self.next))
-            .map(Some)
+        let next = self.next();
+        self.fork(number, (yes, next), (no, next)).map(Some)
     }
 
     /// Goes one of two ways by a number.
@@ -638,7 +649,7 @@ impl<'p, 'a> Path<'p, 'a> {
         if self.contract.conts.cont(state.at).kind.is_turn() {
             self.begin_turn(&mut state);
         }
-        self.sketch.target(state)
+        self.sketch.target(&state)
     }
 
     /// Makes values of the numbers and nulls that are known, for a turn of a loop
@@ -653,6 +664,7 @@ impl<'p, 'a> Path<'p, 'a> {
     }
 
     pub(crate) fn jump(&mut self, code: ContId) -> Exit {
-        Exit::Jump(self.target(self.state.clone(), code))
+        let state = self.state.hand_over();
+        Exit::Jump(self.target(state, code))
     }
 }

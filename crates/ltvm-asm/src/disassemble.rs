@@ -198,12 +198,11 @@ fn read_body<'a>(pieces: &mut Pieces<'a>, piece: Piece<'a>) -> (Body, Vec<usize>
     let is_code = pieces.tree.cell(place.cell).kind() == Kind::Ordinary;
     let mut commands = Vec::new();
     let mut starts = Vec::new();
-    while is_code && let (start, Some((op, parts))) = (slice.bits().start, decode(&mut slice)) {
+    let mut parts = Vec::new();
+    while is_code && let (start, Some(op)) = (slice.bits().start, decode(&mut slice, &mut parts)) {
         starts.push(start);
-        let operands = parts
-            .into_iter()
-            .map(|part| pieces.finish(place.cell, part))
-            .collect();
+        let operands = parts.drain(..).map(|part| pieces.finish(place.cell, part));
+        let operands = operands.collect();
         commands.push(Command { op, operands });
     }
     let end = if slice.bits_left() > 0 {
@@ -216,19 +215,18 @@ fn read_body<'a>(pieces: &mut Pieces<'a>, piece: Piece<'a>) -> (Body, Vec<usize>
     (Body { commands, end }, starts)
 }
 
-/// Takes one command with its operands. If it is not understood, nothing is
-/// taken, and the bits left tell that from the end of the code.
-fn decode<'a>(slice: &mut Slice<'a>) -> Option<(Op, Vec<Part<'a>>)> {
+/// Takes one command, and puts its operands into the empty list. If it is not
+/// understood, nothing is taken, and the bits left tell that from the end of the code.
+fn decode<'a>(slice: &mut Slice<'a>, parts: &mut Vec<Part<'a>>) -> Option<Op> {
     let mut ahead = *slice;
     let op = find_op(ahead)?;
     ahead.take(usize::from(op.bits()))?;
-    let mut parts = Vec::new();
     for layout in op.layout() {
         let part = read_operand(&mut ahead, *layout, parts.last())?;
         parts.push(part);
     }
     *slice = ahead;
-    Some((op, parts))
+    Some(op)
 }
 
 /// Tells an instruction by the next bits, as the machine does. Near the end

@@ -44,6 +44,13 @@ struct Point {
     size: usize,
 }
 
+/// For each point of the order, the places in it of those that lead there. The lists
+/// lie one after another, and each point has the start of its own.
+struct Before {
+    starts: Vec<usize>,
+    list: Vec<usize>,
+}
+
 impl Flow {
     #[must_use]
     pub fn new(blocks: &[Block]) -> Self {
@@ -103,6 +110,52 @@ impl Flow {
     }
 }
 
+impl Before {
+    fn new(order: &[usize], after: &[[Option<usize>; 2]]) -> Self {
+        let mut places = vec![None; after.len()];
+        for (place, point) in order.iter().enumerate() {
+            if let Some(own) = places.get_mut(*point) {
+                *own = Some(place);
+            }
+        }
+        let ways = || {
+            let ways = order.iter().enumerate().flat_map(|(place, point)| {
+                let targets = after.get(*point).into_iter().flatten().flatten();
+                targets.map(move |target| (place, *target))
+            });
+            ways.filter_map(|(from, target)| Some((from, places.get(target).copied()??)))
+        };
+        // First how many there are for the point before, then where the next one goes.
+        let mut starts = vec![0; order.len() + 2];
+        for (_, target) in ways() {
+            if let Some(count) = starts.get_mut(target + 2) {
+                *count += 1;
+            }
+        }
+        let mut sum = 0;
+        for start in &mut starts {
+            sum += *start;
+            *start = sum;
+        }
+        let mut list = vec![0; sum];
+        for (from, target) in ways() {
+            if let Some(next) = starts.get_mut(target + 1)
+                && let Some(own) = list.get_mut(*next)
+            {
+                *own = from;
+                *next += 1;
+            }
+        }
+        Self { starts, list }
+    }
+
+    fn of(&self, place: usize) -> &[usize] {
+        let ends = self.starts.get(place).zip(self.starts.get(place + 1));
+        let own = ends.and_then(|(start, end)| self.list.get(*start..*end));
+        own.unwrap_or_default()
+    }
+}
+
 fn start_of(BlockId(block): BlockId) -> usize {
     block.saturating_mul(2)
 }
@@ -120,28 +173,24 @@ fn block_of(point: usize) -> BlockId {
 }
 
 /// Where each point leads. The way of an error is the last one.
-fn after_points(blocks: &[Block]) -> Vec<Vec<usize>> {
+fn after_points(blocks: &[Block]) -> Vec<[Option<usize>; 2]> {
     let is_there = |target: &BlockId| target.0 < blocks.len();
-    let mut after = Vec::new();
+    let mut after = Vec::with_capacity(2 * blocks.len());
     for (place, block) in blocks.iter().enumerate() {
-        let handler = block.handler.iter().map(|target| target.block);
+        let handler = block.handler.as_ref().map(|target| target.block);
         let handler = handler.filter(is_there).map(start_of);
-        after.push(
-            [end_of(BlockId(place))]
-                .into_iter()
-                .chain(handler)
-                .collect(),
-        );
+        after.push([Some(end_of(BlockId(place))), handler]);
         let exits = block.exit_ways().map(|way| way.target.block);
-        after.push(exits.filter(is_there).map(start_of).collect());
+        let mut exits = exits.filter(is_there).map(start_of);
+        after.push([exits.next(), exits.next()]);
     }
     after
 }
 
 /// The points that are reached from the first one. A point is done after all it
 /// leads to, and the order is that from its end.
-fn order_of(after: &[Vec<usize>]) -> Vec<usize> {
-    let mut done = Vec::new();
+fn order_of(after: &[[Option<usize>; 2]]) -> Vec<usize> {
+    let mut done = Vec::with_capacity(after.len());
     let mut seen = vec![false; after.len()];
     let mut left = Vec::new();
     if let Some(first) = seen.first_mut() {
@@ -154,11 +203,12 @@ fn order_of(after: &[Vec<usize>]) -> Vec<usize> {
             continue;
         };
         left.push((point, next + 1));
-        if let Some(is_seen) = seen.get_mut(*target)
+        if let Some(target) = *target
+            && let Some(is_seen) = seen.get_mut(target)
             && !*is_seen
         {
             *is_seen = true;
-            left.push((*target, 0));
+            left.push((target, 0));
         }
     }
     done.reverse();
@@ -170,22 +220,8 @@ fn order_of(after: &[Vec<usize>]) -> Vec<usize> {
 ///
 /// Goes over the points until nothing changes: what is above two points is found
 /// by going up from the one that comes later.
-fn find_above(order: &[usize], after: &[Vec<usize>]) -> Vec<Option<usize>> {
-    let mut places = vec![None; after.len()];
-    for (place, point) in order.iter().enumerate() {
-        if let Some(own) = places.get_mut(*point) {
-            *own = Some(place);
-        }
-    }
-    let mut before = vec![Vec::new(); order.len()];
-    for (place, point) in order.iter().enumerate() {
-        for target in after.get(*point).into_iter().flatten() {
-            let target = places.get(*target).copied().flatten();
-            if let Some(before) = target.and_then(|target| before.get_mut(target)) {
-                before.push(place);
-            }
-        }
-    }
+fn find_above(order: &[usize], after: &[[Option<usize>; 2]]) -> Vec<Option<usize>> {
+    let before = Before::new(order, after);
     let mut above: Vec<Option<usize>> = vec![None; order.len()];
     if let Some(first) = above.first_mut() {
         *first = Some(0);
@@ -193,8 +229,8 @@ fn find_above(order: &[usize], after: &[Vec<usize>]) -> Vec<Option<usize>> {
     let mut is_changed = true;
     while is_changed {
         is_changed = false;
-        for (place, before) in before.iter().enumerate().skip(1) {
-            let known = before.iter().copied();
+        for place in 1..order.len() {
+            let known = before.of(place).iter().copied();
             let known = known.filter(|from| above.get(*from).is_some_and(Option::is_some));
             let found = known.reduce(|one, other| meet(&above, one, other));
             if let Some(own) = above.get_mut(place)

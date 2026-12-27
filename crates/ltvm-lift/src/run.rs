@@ -85,7 +85,7 @@ impl Path<'_, '_> {
         self.state.stack.push(Slot::Number(number));
         let read = [Immediate::Register(Register(3))].into();
         let code = self.push(control::PUSHCTR, read);
-        let next = (op != control::JMPDICT).then_some(self.next);
+        let next = (op != control::JMPDICT).then(|| self.next());
         self.run_value(code, next)
     }
 
@@ -93,8 +93,8 @@ impl Path<'_, '_> {
     /// there from the stack.
     fn has_own_methods(&self) -> bool {
         let [.., c3] = self.state.registers.0;
-        let start = self.sketch.state(ltvm::BlockId(0));
-        let is_same = start.is_some_and(|start| start.registers.0.last() == Some(&c3));
+        let start = self.sketch.first_registers();
+        let is_same = start.is_some_and(|start| start.0.last() == Some(&c3));
         is_same || self.contract.conts.cont(c3).kind == Kind::Unknown
     }
 

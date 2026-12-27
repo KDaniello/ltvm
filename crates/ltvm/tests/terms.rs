@@ -115,6 +115,16 @@ fn what_is_written_in_the_code_is_told_as_it_is() {
 }
 
 #[test]
+fn constants_that_differ_only_in_length_make_different_terms() {
+    let terms = in_block(
+        "v4 = sdbegins v3, x{8}
+        v5 = sdbegins v3, x{80}",
+    );
+    let expected = ["sdbegins(body, x{8})", "sdbegins(body, x{80})"];
+    assert_eq!(texts(&terms, &[4, 5]), expected);
+}
+
+#[test]
 fn the_same_work_has_the_same_term_in_every_function() {
     let terms = Terms::find(&contract(
         "fn f1 = method 0 {

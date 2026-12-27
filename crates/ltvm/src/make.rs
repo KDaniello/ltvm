@@ -56,13 +56,8 @@ pub(crate) fn results(
     if let Some(fields) = unpacked(pool, inst, args) {
         return fields;
     }
-    let result = |index| Term::Result {
-        op: inst.op,
-        immediates: inst.immediates.clone(),
-        args: args.to_vec(),
-        index,
-    };
-    (0..count).map(|index| pool.add(result(index))).collect()
+    let results = (0..count).map(|index| pool.add_result(inst.op, &inst.immediates, args, index));
+    results.collect()
 }
 
 /// What an instruction reads that is not the same at every time.

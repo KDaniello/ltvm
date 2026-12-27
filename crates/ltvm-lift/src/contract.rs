@@ -6,7 +6,9 @@ use alloc::{
 };
 
 use ltvm::{Block, Exit, Function, FunctionId, MethodId, Reason, Signature};
-use ltvm_asm::{Body, BodyId, Code, Command, Control, Effect, End, Int, Methods, Operand, context};
+use ltvm_asm::{
+    Body, BodyId, Code, Command, Control, Effect, End, Int, Method, Methods, Operand, context,
+};
 
 use crate::{
     cells::Cells,
@@ -88,6 +90,10 @@ pub(crate) struct Contract<'a> {
     dispatcher: Option<ContId>,
     /// What was thought to stand there when the first method was lifted.
     assumed: Option<ContId>,
+    /// What to think as long as nothing is known: the machine puts the entry there
+    /// before it starts, and hardly any contract with methods puts something else. Once
+    /// that has turned out wrong, it is code that is not known.
+    likely: ContId,
     /// The one that is being lifted.
     current: FunctionId,
     work: usize,
@@ -97,18 +103,20 @@ pub(crate) struct Contract<'a> {
 impl<'a> Contract<'a> {
     pub(crate) fn new(code: &'a Code) -> Self {
         let mut conts = Conts::default();
-        let back = conts.plain(Kind::Return);
+        let [back, unknown] = [Kind::Return, Kind::Unknown].map(|kind| conts.plain(kind));
         let mut source = |body: BodyId, method| Source {
             at: conts.plain(Kind::Code { body, at: 0 }),
             back,
             method,
             knows_methods: true,
         };
-        let methods = match &code.methods {
-            Methods::Found { methods, .. } => methods.as_slice(),
-            Methods::Absent | Methods::Unknown => &[],
-        };
+        let methods = methods_of(code);
         let entry = source(code.entry, None);
+        let likely = if methods.is_empty() {
+            unknown
+        } else {
+            entry.at
+        };
         let methods = methods.iter();
         let methods = methods.map(|method| source(method.body, Some(method.number)));
         let sources: Vec<Source> = [entry].into_iter().chain(methods).collect();
@@ -129,6 +137,7 @@ impl<'a> Contract<'a> {
             called: BTreeMap::new(),
             dispatcher: None,
             assumed: None,
+            likely,
             current: FunctionId(0),
             work: WORK_MAX,
             function_work: FUNCTION_WORK_MAX,
@@ -166,6 +175,7 @@ impl<'a> Contract<'a> {
         self.called.clear();
         self.cells = Cells::new(self.code);
         self.assumed = None;
+        self.likely = self.conts.plain(Kind::Unknown);
     }
 
     /// The function whose code this body is, when it is used as a value.
@@ -270,7 +280,7 @@ impl<'a> Contract<'a> {
 
     /// What `c3` holds as a method starts, as far as it is known now.
     pub(crate) fn assume_dispatcher(&mut self) -> ContId {
-        let known = self.known_dispatcher();
+        let known = self.dispatcher.unwrap_or(self.likely);
         *self.assumed.get_or_insert(known)
     }
 
@@ -356,13 +366,17 @@ impl<'a> Contract<'a> {
     }
 }
 
+fn methods_of(code: &Code) -> &[Method] {
+    match &code.methods {
+        Methods::Found { methods, .. } => methods,
+        Methods::Absent | Methods::Unknown => &[],
+    }
+}
+
 /// Code that is reached from more than one place.
 fn find_shared(code: &Code) -> BTreeSet<BodyId> {
-    let methods = match &code.methods {
-        Methods::Found { methods, .. } => methods.as_slice(),
-        Methods::Absent | Methods::Unknown => &[],
-    };
-    let mut seen: BTreeSet<BodyId> = methods.iter().map(|method| method.body).collect();
+    let methods = methods_of(code).iter();
+    let mut seen: BTreeSet<BodyId> = methods.map(|method| method.body).collect();
     let mut shared = BTreeSet::new();
     for id in code.bodies.iter().flat_map(leads_to) {
         if !seen.insert(id) {
@@ -394,7 +408,14 @@ fn leads_to(body: &Body) -> impl Iterator<Item = BodyId> {
 /// What the function does on those ways that are understood.
 pub(crate) fn guess(blocks: &[Block]) -> Option<Signature> {
     let is_known = |block: &&Block| !matches!(block.exit, Exit::Unknown { .. } | Exit::Run { .. });
-    let known: Vec<Block> = blocks.iter().filter(is_known).cloned().collect();
+    // Only the ways back are asked for.
+    let known = blocks.iter().filter(is_known).map(|block| Block {
+        params: block.params.clone(),
+        body: Vec::new(),
+        exit: block.exit.clone(),
+        handler: None,
+    });
+    let known: Vec<Block> = known.collect();
     let takes = blocks.first()?.params.len();
     let guess = Signature::find(&known).filter(|guess| guess.gives.is_some())?;
     Some(Signature { takes, ..guess })

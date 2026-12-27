@@ -17,6 +17,7 @@ mod make;
 mod memory;
 mod module;
 mod parse;
+mod places;
 mod print;
 mod shape;
 mod signature;

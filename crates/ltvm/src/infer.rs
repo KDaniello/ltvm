@@ -70,6 +70,7 @@ use crate::{
     flow::Flow,
     inst::{Immediate, Inst},
     module::{Coverage, Draft, Function, FunctionId, Module},
+    places::Places,
     shape::{Shape, tuple_results},
 };
 
@@ -114,7 +115,6 @@ const FROM_CONTEXT: [Op; 29] = [
     context::RANDSEED,
 ];
 
-/// They fail if the number on top is not zero, or if it is.
 /// The type of every value of a module.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Types {
@@ -133,9 +133,10 @@ pub struct Clash {
 }
 
 /// What is known of one function.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct Facts {
-    values: BTreeMap<Value, Shape>,
+    places: Places,
+    values: Vec<Shape>,
     /// The blocks that are ever reached.
     reached: BTreeMap<BlockId, Reached>,
     /// None if it never comes back.
@@ -203,6 +204,15 @@ struct Walk {
     numbers: BTreeMap<Value, i64>,
 }
 
+/// What an instruction gives.
+enum Gives {
+    Shapes(Vec<Shape>),
+    /// What the table tells.
+    AsWritten,
+    /// It calls a function that does not come back.
+    Nothing,
+}
+
 /// Whether the machine goes on after a step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum After {
@@ -267,12 +277,33 @@ impl Types {
 }
 
 impl Facts {
-    fn shape(&self, value: Value) -> Shape {
-        self.values.get(&value).cloned().unwrap_or(Shape::NEVER)
+    /// Nothing is known yet.
+    fn new(function: &Function) -> Self {
+        let places = Places::new(&function.blocks);
+        Self {
+            values: vec![Shape::NEVER; places.count()],
+            places,
+            reached: BTreeMap::new(),
+            returns: None,
+            saved: BTreeMap::new(),
+        }
+    }
+
+    fn shape(&self, value: Value) -> &Shape {
+        let place = self.places.of(value);
+        let shape = place.and_then(|place| self.values.get(place));
+        shape.unwrap_or(&Shape::NEVER)
     }
 
     fn kind(&self, value: Value) -> Type {
-        self.values.get(&value).map_or(Type::NEVER, Shape::kind)
+        self.shape(value).kind()
+    }
+
+    /// Whether that is anything new.
+    fn raise(&mut self, value: Value, shape: &Shape) -> bool {
+        let place = self.places.of(value);
+        let own = place.and_then(|place| self.values.get_mut(place));
+        own.is_some_and(|own| own.join(shape))
     }
 
     /// Whether every value can be of a kind that is wanted. Not so either if
@@ -336,7 +367,7 @@ impl<'a> Search<'a> {
         Self {
             draft,
             orders,
-            facts: vec![Facts::default(); draft.functions.len()],
+            facts: draft.functions.iter().map(Facts::new).collect(),
             globals: if is_lost {
                 Globals::Lost
             } else {
@@ -491,11 +522,18 @@ impl<'a> Search<'a> {
             walk.numbers.insert(*result, number);
         }
         self.run_code(walk, inst);
-        let Some(gives) = self.gives(walk, inst, top) else {
-            return After::Nothing;
-        };
-        for (result, shape) in inst.results.iter().zip(gives) {
-            self.raise(id, *result, &shape);
+        match self.gives(walk, inst, top) {
+            Gives::Shapes(shapes) => {
+                for (result, shape) in inst.results.iter().zip(&shapes) {
+                    self.raise(id, *result, shape);
+                }
+            }
+            Gives::AsWritten => {
+                for (result, kind) in inst.results.iter().zip(&*gives_of(inst)) {
+                    self.raise(id, *result, &Shape::new(*kind));
+                }
+            }
+            Gives::Nothing => return After::Nothing,
         }
         self.write(walk, inst);
         walk.least = walk.least.and(walk.written);
@@ -545,28 +583,30 @@ impl<'a> Search<'a> {
         }
     }
 
-    /// What the instruction gives, as far as it is known by now. None if it
-    /// calls a function that does not come back.
-    fn gives(&self, walk: &Walk, inst: &Inst, top: Option<i64>) -> Option<Vec<Shape>> {
+    /// What the instruction gives, as far as it is known by now.
+    fn gives(&self, walk: &Walk, inst: &Inst, top: Option<i64>) -> Gives {
         let results = inst.results.len();
         if let Globals::Lost = self.globals
             && FROM_CONTEXT.contains(&inst.op)
         {
-            return Some(vec![Shape::new(Type::ANY); results]);
+            return Gives::Shapes(vec![Shape::new(Type::ANY); results]);
         }
         if let Some(called) = inst.called() {
-            let returns = self.facts.get(called.0)?.returns.as_ref()?;
-            return Some(returns.values.clone());
+            let facts = self.facts.get(called.0);
+            let returns = facts.and_then(|facts| facts.returns.as_ref());
+            return returns.map_or(Gives::Nothing, |returns| {
+                Gives::Shapes(returns.values.clone())
+            });
         }
         if let Some(index) = read_global(inst) {
-            return Some(vec![self.read_global(index, walk.written)]);
+            return Gives::Shapes(vec![self.read_global(index, walk.written)]);
         }
         if let [_, one, other] = inst.args.as_slice()
             && [control::CONDSEL, control::CONDSELCHK].contains(&inst.op)
         {
             let mut either = self.shape(walk.id, *one);
             either.join(&self.shape(walk.id, *other));
-            return Some(vec![either]);
+            return Gives::Shapes(vec![either]);
         }
         let index = match inst.immediates.as_slice() {
             [Immediate::Number(index)] => index.to_i64(),
@@ -575,7 +615,7 @@ impl<'a> Search<'a> {
         let index = index.and_then(|index| usize::try_from(index).ok());
         let args = || self.shapes(walk.id, &inst.args);
         let known = tuple_results(inst.op, args, index, results);
-        known.or_else(|| Some(gives_of(inst).iter().copied().map(Shape::new).collect()))
+        known.map_or(Gives::AsWritten, Gives::Shapes)
     }
 
     fn follow_exit(&mut self, walk: &Walk, exit: &Exit) {
@@ -705,7 +745,7 @@ impl<'a> Search<'a> {
     fn shape(&self, id: FunctionId, value: Value) -> Shape {
         self.facts
             .get(id.0)
-            .map_or(Shape::NEVER, |facts| facts.shape(value))
+            .map_or(Shape::NEVER, |facts| facts.shape(value).clone())
     }
 
     fn shapes(&self, id: FunctionId, values: &[Value]) -> Vec<Shape> {
@@ -735,13 +775,7 @@ impl<'a> Search<'a> {
     /// Whether that is anything new.
     fn raise(&mut self, id: FunctionId, value: Value, shape: &Shape) -> bool {
         let facts = self.facts.get_mut(id.0);
-        facts.is_some_and(|facts| {
-            facts
-                .values
-                .entry(value)
-                .or_insert(Shape::NEVER)
-                .join(shape)
-        })
+        facts.is_some_and(|facts| facts.raise(value, shape))
     }
 }
 

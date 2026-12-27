@@ -61,16 +61,13 @@
 //!
 //! # How to change it
 //!
-//! Each part of a module has its own function here, such as [`block_text`]
+//! Each part of a module has its own function here, such as [`write_block`]
 //! for a [`Block`]. Structures are taken apart without `..` and enums are
 //! matched without `_`: a new field or variant does not compile until it is
 //! printed.
 
-use alloc::{
-    format,
-    string::{String, ToString},
-    vec::Vec,
-};
+use alloc::string::String;
+use core::fmt::{self, Write};
 
 use ltvm_asm::{MethodId, Register};
 use ltvm_cell::Kind;
@@ -83,46 +80,59 @@ use crate::{
     module::{Coverage, Draft, Function, FunctionId, Module},
 };
 
-/// The text of a value where it is made.
-type Made<'a> = &'a dyn Fn(Value) -> String;
+/// Writes a value where it is made.
+type Made<'a> = &'a dyn Fn(&mut String, Value);
 
 /// Shows everything a draft holds, one instruction a line. Never fails.
 #[must_use]
 pub fn print(draft: &Draft) -> String {
-    draft_text(draft, |_, value| value_text(value))
+    draft_text(draft, |out, _, value| write_value(out, value))
 }
 
 /// The same, with the type of every value.
 #[must_use]
 pub fn print_typed(module: &Module, types: &Types) -> String {
-    draft_text(module.draft(), |function, value| {
-        format!("{}: {}", value_text(value), types.of(function, value))
+    draft_text(module.draft(), |out, function, value| {
+        write_value(out, value);
+        write(out, format_args!(": {}", types.of(function, value)));
     })
 }
 
-fn draft_text(draft: &Draft, made: impl Fn(FunctionId, Value) -> String) -> String {
+fn draft_text(draft: &Draft, made: impl Fn(&mut String, FunctionId, Value)) -> String {
     let Draft {
         functions,
         cells,
         coverage,
     } = draft;
-    let mut texts = Vec::new();
-    if !cells.is_empty() {
-        let lines = cells.iter().enumerate();
-        texts.push(lines.map(|(place, cell)| cell_text(place, cell)).collect());
+    let mut text = String::new();
+    let out = &mut text;
+    for (place, cell) in cells.iter().enumerate() {
+        write_cell(out, place, cell);
     }
-    let functions = functions.iter().enumerate();
-    texts.extend(functions.map(|(place, function)| {
-        function_text(place, function, &|value| made(FunctionId(place), value))
-    }));
+    for (place, function) in functions.iter().enumerate() {
+        if place > 0 || !cells.is_empty() {
+            out.push('\n');
+        }
+        let made = |out: &mut String, value| made(out, FunctionId(place), value);
+        write_function(out, place, function, &made);
+    }
     match coverage {
         Coverage::Full => {}
-        Coverage::Partial => texts.push(String::from("unknown methods\n")),
+        Coverage::Partial => {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str("unknown methods\n");
+        }
     }
-    texts.join("\n")
+    text
 }
 
-fn cell_text(place: usize, cell: &Cell) -> String {
+fn write(out: &mut String, text: fmt::Arguments<'_>) {
+    out.write_fmt(text).expect("a string takes any text");
+}
+
+fn write_cell(out: &mut String, place: usize, cell: &Cell) {
     let Cell { kind, data } = cell;
     let kind = match kind {
         Kind::Ordinary => "",
@@ -131,180 +141,206 @@ fn cell_text(place: usize, cell: &Cell) -> String {
         Kind::MerkleProof => "merkle proof ",
         Kind::MerkleUpdate => "merkle update ",
     };
-    format!("cell{place} = {kind}{}\n", data_text(data))
+    write(out, format_args!("cell{place} = {kind}"));
+    write_data(out, data);
+    out.push('\n');
 }
 
-fn function_text(place: usize, function: &Function, made: Made<'_>) -> String {
+fn write_function(out: &mut String, place: usize, function: &Function, made: Made<'_>) {
     let Function { method, blocks } = function;
-    let number = match method {
-        Some(MethodId(number)) => format!(" = method {number}"),
-        None => String::new(),
-    };
-    let body: String = blocks
-        .iter()
-        .enumerate()
-        .map(|(block_place, block)| block_text(block_place, block, made))
-        .collect();
-    format!("fn f{place}{number} {{\n{body}}}\n")
+    write(out, format_args!("fn f{place}"));
+    if let Some(MethodId(number)) = method {
+        write(out, format_args!(" = method {number}"));
+    }
+    out.push_str(" {\n");
+    for (place, block) in blocks.iter().enumerate() {
+        write_block(out, place, block, made);
+    }
+    out.push_str("}\n");
 }
 
-fn block_text(place: usize, block: &Block, made: Made<'_>) -> String {
+fn write_block(out: &mut String, place: usize, block: &Block, made: Made<'_>) {
     let Block {
         params,
         body,
         exit,
         handler,
     } = block;
-    let mut text = format!("b{place}({})", made_text(params, made));
+    write(out, format_args!("b{place}("));
+    write_list(out, params, |out, value| made(out, *value));
+    out.push(')');
     if let Some(handler) = handler {
-        text.push_str(" catch ");
-        text.push_str(&target_text(handler));
+        out.push_str(" catch ");
+        write_target(out, handler);
     }
-    text.push_str(":\n");
-    let insts = body.iter().map(|inst| inst_text(inst, made));
-    let lines = insts.chain([exit_text(exit)]);
-    for line in lines {
-        text.push_str("    ");
-        text.push_str(&line);
-        text.push('\n');
+    out.push_str(":\n");
+    for inst in body {
+        out.push_str("    ");
+        write_inst(out, inst, made);
+        out.push('\n');
     }
-    text
+    out.push_str("    ");
+    write_exit(out, exit);
+    out.push('\n');
 }
 
-fn inst_text(inst: &Inst, made: Made<'_>) -> String {
+fn write_inst(out: &mut String, inst: &Inst, made: Made<'_>) {
     let Inst {
         op,
         args,
         results,
         immediates,
     } = inst;
-    let mut text = String::new();
     if !results.is_empty() {
-        text.push_str(&made_text(results, made));
-        text.push_str(" = ");
+        write_list(out, results, |out, value| made(out, *value));
+        out.push_str(" = ");
     }
-    text.push_str(op.name());
-    let values = args.iter().copied().map(value_text);
-    let constants = immediates.iter().map(immediate_text);
-    let inputs = list_text(values.chain(constants));
-    if !inputs.is_empty() {
-        text.push(' ');
-        text.push_str(&inputs);
+    out.push_str(op.name());
+    if !args.is_empty() {
+        out.push(' ');
+        write_values(out, args);
     }
-    text
+    if !immediates.is_empty() {
+        out.push_str(if args.is_empty() { " " } else { ", " });
+        write_list(out, immediates, write_immediate);
+    }
 }
 
-fn exit_text(exit: &Exit) -> String {
+fn write_exit(out: &mut String, exit: &Exit) {
     match exit {
-        Exit::Return(values) => with_values("return", " ", values),
-        Exit::ReturnOnly(values) => with_values("return only", " ", values),
-        Exit::ReturnAlt(values) => with_values("return alt", " ", values),
-        Exit::Throw { code, arg } => {
-            let code = match code {
-                ErrorCode::Known(ExitCode(code)) => code.to_string(),
-                ErrorCode::Value(value) => value_text(*value),
-            };
-            with_values(&format!("throw {code}"), " with ", arg.as_slice())
-        }
-        Exit::Unreachable => String::from("unreachable"),
-        Exit::Jump(target) => format!("jump {}", target_text(target)),
+        Exit::Return(values) => write_with(out, "return", " ", values),
+        Exit::ReturnOnly(values) => write_with(out, "return only", " ", values),
+        Exit::ReturnAlt(values) => write_with(out, "return alt", " ", values),
+        Exit::Throw { code, arg } => write_throw(out, *code, arg.as_slice()),
+        Exit::Unreachable => out.push_str("unreachable"),
+        Exit::Jump(target) => write_way(out, "jump ", target),
         Exit::Branch { condition, yes, no } => {
-            fork_text(&format!("if {}", value_text(*condition)), yes, no)
+            write_of(out, "if", *condition, &[]);
+            write_fork(out, yes, no);
         }
         Exit::Repeat {
             count,
             again,
             after,
-        } => format!(
-            "repeat {} in {} then {}",
-            value_text(*count),
-            target_text(again),
-            target_text(after)
-        ),
-        Exit::Either { inst, yes, no } => fork_text(&inst_text(inst, &value_text), yes, no),
+        } => {
+            write_of(out, "repeat", *count, &[]);
+            write_way(out, " in ", again);
+            write_way(out, " then ", after);
+        }
+        Exit::Either { inst, yes, no } => {
+            write_inst(out, inst, &write_value);
+            write_fork(out, yes, no);
+        }
         Exit::Method {
             number,
             values,
             missing,
         } => {
-            let method = format!("method {}", value_text(*number));
-            let method = with_values(&method, " with ", values);
-            format!("{method} else {}", target_text(missing))
+            write_of(out, "method", *number, values);
+            write_way(out, " else ", missing);
         }
-        Exit::Run { code, values, then } => run_text(*code, values, *then),
-        Exit::Unknown { reason, values } => with_values(&reason_text(*reason), " with ", values),
+        Exit::Run { code, values, then } => write_run(out, *code, values, *then),
+        Exit::Unknown { reason, values } => {
+            write_reason(out, *reason);
+            write_with(out, "", " with ", values);
+        }
     }
 }
 
-fn run_text(code: Value, values: &[Value], then: Option<FunctionId>) -> String {
-    let run = with_values(&format!("run {}", value_text(code)), " with ", values);
-    match then {
-        Some(FunctionId(then)) => format!("{run} then f{then}"),
-        None => run,
+fn write_run(out: &mut String, code: Value, values: &[Value], then: Option<FunctionId>) {
+    write_of(out, "run", code, values);
+    if let Some(FunctionId(then)) = then {
+        write(out, format_args!(" then f{then}"));
     }
 }
 
-fn reason_text(reason: Reason) -> String {
+fn write_throw(out: &mut String, code: ErrorCode, arg: &[Value]) {
+    out.push_str("throw ");
+    match code {
+        ErrorCode::Known(ExitCode(code)) => write(out, format_args!("{code}")),
+        ErrorCode::Value(value) => write_value(out, value),
+    }
+    write_with(out, "", " with ", arg);
+}
+
+/// What an exit does with one value, and those that go on with it.
+fn write_of(out: &mut String, what: &str, value: Value, others: &[Value]) {
+    write(out, format_args!("{what} "));
+    write_value(out, value);
+    write_with(out, "", " with ", others);
+}
+
+fn write_reason(out: &mut String, reason: Reason) {
     match reason {
-        Reason::UnknownInstruction => String::from("unknown instruction"),
-        Reason::UndescribedInstruction(op) => format!("undescribed {}", op.name()),
-        Reason::UnknownJump => String::from("unknown jump"),
-        Reason::EmptyStack => String::from("empty stack"),
-        Reason::TooLarge => String::from("too large"),
+        Reason::UnknownInstruction => out.push_str("unknown instruction"),
+        Reason::UndescribedInstruction(op) => write(out, format_args!("undescribed {}", op.name())),
+        Reason::UnknownJump => out.push_str("unknown jump"),
+        Reason::EmptyStack => out.push_str("empty stack"),
+        Reason::TooLarge => out.push_str("too large"),
     }
 }
 
-fn fork_text(what: &str, yes: &Target, no: &Target) -> String {
-    format!("{what} then {} else {}", target_text(yes), target_text(no))
+fn write_fork(out: &mut String, yes: &Target, no: &Target) {
+    write_way(out, " then ", yes);
+    write_way(out, " else ", no);
 }
 
-fn target_text(target: &Target) -> String {
+fn write_way(out: &mut String, before: &str, target: &Target) {
+    out.push_str(before);
+    write_target(out, target);
+}
+
+fn write_target(out: &mut String, target: &Target) {
     let Target {
         block: BlockId(place),
         args,
     } = target;
-    format!("b{place}({})", values_text(args))
+    write(out, format_args!("b{place}("));
+    write_values(out, args);
+    out.push(')');
 }
 
 /// Puts the values after the text, if there are any.
-fn with_values(text: &str, between: &str, values: &[Value]) -> String {
-    if values.is_empty() {
-        String::from(text)
-    } else {
-        format!("{text}{between}{}", values_text(values))
+fn write_with(out: &mut String, text: &str, between: &str, values: &[Value]) {
+    out.push_str(text);
+    if !values.is_empty() {
+        out.push_str(between);
+        write_values(out, values);
     }
 }
 
-fn made_text(values: &[Value], made: Made<'_>) -> String {
-    list_text(values.iter().copied().map(made))
+fn write_values(out: &mut String, values: &[Value]) {
+    write_list(out, values, |out, value| write_value(out, *value));
 }
 
-fn values_text(values: &[Value]) -> String {
-    list_text(values.iter().copied().map(value_text))
+fn write_value(out: &mut String, Value(number): Value) {
+    write(out, format_args!("v{number}"));
 }
 
-fn value_text(Value(number): Value) -> String {
-    format!("v{number}")
-}
-
-fn immediate_text(immediate: &Immediate) -> String {
+fn write_immediate(out: &mut String, immediate: &Immediate) {
     match immediate {
-        Immediate::Number(number) => number.to_string(),
-        Immediate::Register(Register(number)) => format!("c{number}"),
-        Immediate::Slice(data) => data_text(data),
-        Immediate::Cell(CellId(place)) => format!("cell{place}"),
-        Immediate::Function(FunctionId(place)) => format!("f{place}"),
+        Immediate::Number(number) => write(out, format_args!("{number}")),
+        Immediate::Register(Register(number)) => write(out, format_args!("c{number}")),
+        Immediate::Slice(data) => write_data(out, data),
+        Immediate::Cell(CellId(place)) => write(out, format_args!("cell{place}")),
+        Immediate::Function(FunctionId(place)) => write(out, format_args!("f{place}")),
     }
 }
 
 /// Bits and then the cells they come with, all as one item of a list.
-fn data_text(data: &Data) -> String {
+fn write_data(out: &mut String, data: &Data) {
     let Data { bits, refs } = data;
-    let cells = refs.iter().map(|CellId(place)| format!(" cell{place}"));
-    [bits.to_string()].into_iter().chain(cells).collect()
+    write(out, format_args!("{bits}"));
+    for CellId(place) in refs {
+        write(out, format_args!(" cell{place}"));
+    }
 }
 
-fn list_text(items: impl Iterator<Item = String>) -> String {
-    let items: Vec<String> = items.collect();
-    items.join(", ")
+fn write_list<T>(out: &mut String, items: &[T], write_item: impl Fn(&mut String, &T)) {
+    for (place, item) in items.iter().enumerate() {
+        if place > 0 {
+            out.push_str(", ");
+        }
+        write_item(out, item);
+    }
 }
